@@ -4,6 +4,14 @@
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
+## Download für macOS / Download for macOS
+
+[**⬇ FolderSync – DMG-Download / Download DMG**](https://github.com/hboxleitner/FolderSync/releases)
+
+Apple Silicon & Intel · macOS 13+ · Privates Repository / private repository (GitHub login required).
+
+Die DMG findest du nach Veröffentlichung unter **Assets** des jeweiligen Releases. / Once published, the DMG is available under **Assets** of the corresponding release.
+
 ## GUI preview / GUI-Vorschau
 
 ![FolderSync 4.2.0 – illustrative interface preview](docs/gui-preview-4.2.0.svg)
