@@ -1,6 +1,6 @@
 # FolderSync
 
-**NAS Status Edition · macOS · 4.2.0 (local package)**
+**Status Refinement Edition · macOS · 4.2.1 (local package)**
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
@@ -32,8 +32,12 @@ Optional read-only deferral of existing AppleDouble-only transfers after a full 
 
 Separate synchronization and inventory timestamps, warning-aware history icons, next full-sync eligibility and estimated deferred payload. Existing transfer behavior is unchanged. Linux regression tests passed; a user-reported macOS/QNAP fast pass confirmed the new status fields.
 
+## 4.2.1 status refinement
+
+Neutral presentation for confirmed metadata-only NAS advisories, explicit metadata-pending status and accessible log details. Copy and verification behavior unchanged. The GUI illustration depicts 4.2.0. Native 4.2.1 build pending.
+
 ## Repository status
 
-Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.0 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
+Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.1 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
