@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.7 — Toolchain Compatibility Edition (source import pending)
+- SwiftUI compiler probe and Xcode selection for installer and DMG builder.
+- User confirmed successful installation, corrected countdown and menu bar button on macOS.
+
+## 4.2.6 — Menu Bar Edition (source import pending)
+- Hide settings window without stopping synchronization; preserve unsaved settings.
+
+## 4.2.5 — macOS Compatibility & Timer Edition (source import pending)
+- Platform-aware inventory fixtures; POSIX read-only metadata enumeration.
+- Independent periodic countdown and reset after successful synchronization.
+
 ## 4.2.4 — NAS Metadata Refinement Edition (source import pending)
 - Exact escaped custom-folder-icon sidecar deletion (`._Icon\#015`) classified as NAS advisory only, with successful inventory and control required for neutral status. Other AppleDouble deletions remain blocking; strict mode unchanged.
 - Icon deletions never qualify for fast-mode deferral; rsync arguments and transfer/delete behavior unchanged.
