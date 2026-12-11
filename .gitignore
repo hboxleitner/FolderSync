@@ -1,0 +1,24 @@
+# macOS / Xcode
+.DS_Store
+._*
+**/xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+build/
+dist/
+*.app/
+*.dmg
+*.zip
+*.log
+# Local configuration and signing material
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.key
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.cer
