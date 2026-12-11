@@ -1,0 +1,62 @@
+name: Build macOS DMG release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (for example v4.2.4)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: dmg-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  build:
+    # v4.2.4 is initially published by the local import script.
+    if: github.event_name == 'workflow_dispatch' || github.ref_name != 'v4.2.4'
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+      - name: Validate tagged source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse "$RELEASE_TAG^{commit}")" ]]
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          [[ "v$version" == "$RELEASE_TAG" ]]
+          test -f AppIcon.icns
+          test -f Build-DMG.command
+      - name: Test and build universal DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash Tests/Run-Tests.command
+          bash Build-DMG.command
+          version="${RELEASE_TAG#v}"
+          hdiutil verify "dist/FolderSync-$version.dmg"
+          (cd dist && shasum -a 256 -c "FolderSync-$version.dmg.sha256")
+      - name: Publish new private release
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" == PRIVATE ]]
+          version="${RELEASE_TAG#v}"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; no assets overwritten."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" "dist/FolderSync-$version.dmg" "dist/FolderSync-$version.dmg.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --title "FolderSync $version" --notes 'Universal macOS DMG, ad-hoc signed, not Apple-notarized.'
