@@ -15,10 +15,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.2"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.3"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
-        a.informativeText = "Usability Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
+        a.informativeText = "Metadata Intelligence Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
         a.icon = NSApp.applicationIconImage
         a.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -196,7 +196,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.2", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.3", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }

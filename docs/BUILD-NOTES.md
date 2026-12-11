@@ -1,4 +1,4 @@
-# FolderSync 4.2.2 — macOS
+# FolderSync 4.2.3 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -84,3 +84,6 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 
 ## 4.2.2 — Usability Edition
 Native German/English hover help; confirmed NAS advisory counts are confined to logs. A separate error overview displays blocking counts, audit diagnostics and failed checks. No change to transfer or verification decisions. Metadata pending remains explicit; no checksum guarantee.
+
+## 4.2.3 — Metadata Intelligence Edition
+The optional Metadata Analysis sheet reads the saved source and destination on demand in a utility queue. Detects the mounted filesystem/protocol, visible regular AppleDouble files, logical sizes, exact-name matches, possible orphans and uncertain matches. Bounded header/entry-table inspection identifies nonempty resource fork, Finder and other entries; does not validate payload content. Lists up to 100 possible orphans and 100 diagnostics per side. Does not follow symlink entries or cross other directory mount devices; same root exclusions as the inventory. No deletion, dot_clean, writes, or synchronization policy changes. Analysis is a non-atomic snapshot, not an equality or cleanup-safety check; server may hide metadata. Cancellation is cooperative; slow NAS reads may delay it. Only saved unchanged paths can be analyzed.

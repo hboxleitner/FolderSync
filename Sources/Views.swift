@@ -12,6 +12,11 @@ struct SettingsHeight: PreferenceKey {
 struct SettingsView: View {
     @ObservedObject var model: App
     @State private var showIssues = false
+    @State private var showMetadata = false
+    private var canAnalyze: Bool {
+        guard let s = model.settings else { return false }
+        return !model.busy && model.draftSource == s.source.path && model.draftTarget == s.target.path
+    }
     private let accent = Color(red: 0.02, green: 0.48, blue: 0.95)
     private func volumeText(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -92,6 +97,7 @@ struct SettingsView: View {
                 endpoint(L("Quelle"), path: model.draftSource, source: true)
                 Divider()
                 endpoint(L("Ziel"), path: model.draftTarget, source: false)
+                HStack { Spacer(); Button { showMetadata = true } label: { Label(L("Metadatenanalyse"), systemImage: "magnifyingglass.circle") }.font(.caption).disabled(!canAnalyze).help(L("Untersucht gespeicherte Quelle und Ziel rein lesend. Bei geänderten Ordnern zuerst Einstellungen speichern.")) }
             }
             panel {
                 Text(L("Synchronisierung")).font(.headline)
@@ -189,6 +195,7 @@ struct SettingsView: View {
             DispatchQueue.main.async { if let w = model.window, height > 0, abs(w.contentRect(forFrameRect: w.frame).height - height) > 1 { let top = w.frame.maxY; w.setContentSize(NSSize(width: 580, height: height)); w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: top)) } }
         }
         .sheet(isPresented: $showIssues) { IssueView(model: model, close: { showIssues = false }) }
+        .sheet(isPresented: $showMetadata) { if let s = model.settings { MetadataAnalysisView(model: model, settings: s, close: { showMetadata = false }) } }
         .onAppear { model.windowClock(true) }.onDisappear { model.windowClock(false) }
         .background {
             ZStack { Rectangle().fill(.regularMaterial); LinearGradient(colors: [Color.blue.opacity(0.10), Color.orange.opacity(0.10), Color.clear], startPoint: .topTrailing, endPoint: .bottomLeading) }

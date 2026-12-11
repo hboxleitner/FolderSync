@@ -173,3 +173,35 @@ check(mixedDisplay.blockingLines(nasCompatibility: true) == [">f.st.... photo.jp
 check(mixedDisplay.blockingLines(nasCompatibility: false).count == 3, "strict mode error list retains metadata")
 let capped = try planDetail((0..<250).map { ">f.st.... photo\($0).jpg\n" }.joined())
 check(capped.total == 250 && capped.blockingLines(nasCompatibility: true).count == 200, "error list bounded without changing total")
+
+// Read-only AppleDouble inspection fixtures.
+let meta = work.appendingPathComponent("metadata-fixtures")
+try fm.createDirectory(at: meta, withIntermediateDirectories: true)
+func be32(_ v: UInt32) -> [UInt8] { [UInt8(truncatingIfNeeded: v >> 24),UInt8(truncatingIfNeeded: v >> 16),UInt8(truncatingIfNeeded: v >> 8),UInt8(truncatingIfNeeded: v)] }
+func appleDouble(_ entries: [(UInt32,UInt32,UInt32)], payload: [UInt8] = []) -> Data {
+    var a = be32(0x00051607) + be32(0x00020000) + [UInt8](repeating: 0,count: 16) + [UInt8(entries.count >> 8),UInt8(entries.count & 255)]
+    for (id,offset,len) in entries { a += be32(id) + be32(offset) + be32(len) }
+    a += payload; return Data(a)
+}
+let validMeta = appleDouble([(2,50,2),(9,52,1)],payload:[1,2,3])
+let corruptMeta = appleDouble([(2,38,100)],payload:[0])
+try put(meta,"photo.jpg")
+try validMeta.write(to: meta.appendingPathComponent("._photo.jpg"))
+try Data().write(to: meta.appendingPathComponent("._orphan"))
+try corruptMeta.write(to: meta.appendingPathComponent("._invalid"))
+try Data([1,2,3,4]).write(to: meta.appendingPathComponent("._unknown"))
+try appleDouble([]).write(to: meta.appendingPathComponent("._emptyEntries"))
+try put(meta,".DS_Store","finder")
+try put(meta,".Spotlight-V100/._ignored","x")
+try fm.createSymbolicLink(atPath: meta.appendingPathComponent("._link").path,withDestinationPath: "._photo.jpg")
+let original = try Data(contentsOf: meta.appendingPathComponent("._photo.jpg"))
+let m = scanMetadata(root:meta.path)
+check(m.count == 5 && m.paired == 1 && m.orphan == 4 && m.uncertain == 0,"metadata matching and possible orphan detection")
+check(m.recognized == 1 && m.resourceForks == 1 && m.finderInfo == 1 && m.emptyFiles == 1 && m.emptyEntries == 1 && m.malformed == 1 && m.unknown == 1,"metadata header classifications")
+check(m.excluded == 1 && m.skippedSymlinks == 1 && m.finderStore == 1 && !m.incomplete,"metadata exclusions and symlink skip")
+check(m.bytes == UInt64(validMeta.count + corruptMeta.count + 4 + 26),"logical sidecar bytes")
+let afterMeta = try Data(contentsOf: meta.appendingPathComponent("._photo.jpg"))
+check(original == afterMeta && fm.fileExists(atPath:meta.appendingPathComponent("._orphan").path),"read-only scan leaves files unchanged")
+check(scanMetadata(root:meta.path,cancelled:{true}).cancelled,"metadata scan cancellation")
+check(scanMetadata(root:meta.appendingPathComponent("missing").path).incomplete,"unavailable metadata root reported")
+check(AppleDoubleHeader.parse(Data(validMeta.prefix(26)),size:UInt64(validMeta.count)).kind == .malformed,"truncated descriptor table rejected")
