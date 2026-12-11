@@ -91,3 +91,14 @@ if fm.isExecutableFile(atPath: "/usr/bin/rsync") {
     check(actual >= 0,"real rsync output accepted by verification parser")
 }
 print("All audit tests passed. Native UUID/mount checks and GUI are not tested by this fixture.")
+
+try Data(">f.st.... folder/._photo.jpg\n*deleting folder/.DS_Store\n.d..t.... folder/\n>f.st.... photo.jpg\n>f+++++++ ._new\n*deleting ._old\n".utf8).write(to: log)
+let detail = try readRsyncDetail(logURL: log, offset: 0)
+check(detail.total == 6 && detail.metadata == 1 && detail.finder == 1 && detail.directoryTimes == 1, "NAS classification keeps ordinary data, new metadata and AppleDouble deletions blocking")
+var advisory = FileAudit(controlChanges: 794)
+advisory.controlMetadata = 792; advisory.controlFinder = 1; advisory.controlDirectoryTimes = 1
+check(advisory.blockingChanges == 794 && !advisory.matches, "strict mode remains strict")
+advisory.nasCompatibility = true
+check(advisory.inventoryMatches && advisory.blockingChanges == 0 && advisory.hasAdvisories && !advisory.matches, "NAS advisories remain visible, never full success")
+advisory.controlError = "failed"
+check(!advisory.matches, "control error never passes")

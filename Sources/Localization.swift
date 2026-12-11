@@ -1,6 +1,15 @@
 import Foundation
 
 private let english: [String: String] = [
+    "NAS-Kompatibilitätsmodus": "NAS compatibility mode",
+    "Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen.": "Report NAS metadata warnings separately; do not exclude files.",
+    "Metadatenabweichungen – siehe Protokoll": "Metadata differences – see log",
+    "Metadatenabweichungen": "Metadata differences",
+    "rsync-Kontrolllauf": "rsync verification",
+    "Abweichungen": "differences",
+    "Ordnerzeiten": "Directory times",
+    "Weitere": "Other",
+
     "Quelle und Ziel analysieren": "Analyzing source and destination",
     "Überflüssige Dateien löschen": "Deleting extra files",
     "Dateien synchronisieren": "Synchronizing files",

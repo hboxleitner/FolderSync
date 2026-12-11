@@ -1,4 +1,4 @@
-# FolderSync 4.1.7 — macOS
+# FolderSync 4.1.8 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -60,3 +60,7 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 - Audit logs counts, up to 200 escaped relative mismatch paths, skipped mount directories, metadata and temporary file counts and any read error. An interrupted or failed audit may have partial counts; no green success indicator. No metadata files are automatically excluded or deleted by this change.
 - Optional additional read-only rsync control, off by default, uses the same transfer rules including checksum if selected. Any reported remaining itemized change or nonzero status prevents success. May take longer on a NAS. The actual copying/deletion options are unchanged.
 - Comparison is not an atomic snapshot. Exact Unicode/case spelling differences may be reported even on case-insensitive volumes. Memory use depends on the largest directory and active traversal depth, not the entire tree. File contents are not read by the inventory audit. Native macOS/SMB testing required.
+
+## 4.1.8 — NAS Compatibility
+- Optional NAS compatibility mode (off by default) categorizes read-only control results for network endpoints. Existing AppleDouble size/time differences, Finder housekeeping and directory timestamps are displayed separately. Unknown output, new files, AppleDouble deletions, checksum changes and actual data differences still block verification. Metadata differences remain an amber warning, not full success.
+- Inventory and rsync control results displayed independently. No change to transfer flags, exclusions or deletion behavior; repeated metadata transfers are not yet eliminated. Native macOS/QNAP tests required.

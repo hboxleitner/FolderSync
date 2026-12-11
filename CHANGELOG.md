@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.8 — NAS Compatibility Edition
+- Separate inventory and read-only rsync verification results.
+- Optional network-share compatibility mode classifies AppleDouble size/time changes, Finder housekeeping and directory timestamps as visible warnings, not full success.
+- Ordinary data differences, new metadata files, AppleDouble deletions and unexpected control output remain blocking.
+- Transfer and deletion flags unchanged; repeated metadata transfers not yet eliminated.
+- Swift syntax, Linux audit regression tests and archive integrity checked; macOS/QNAP runtime testing pending.
+
 ## 4.1.7 — NAS Verification Edition
 - Paired directory enumeration with identical counting rules and exact UTF-8 filename matching.
 - Require consistent file, link and directory counts; detect missing/extra entries, empty directories, different sizes and symlink targets.

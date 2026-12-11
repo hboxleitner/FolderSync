@@ -107,10 +107,16 @@ struct SettingsView: View {
                         Spacer()
                         VStack { Text(L("Ziel")).foregroundStyle(Color(red: 0.79, green: 0.49, blue: 0.08)); Text("\(a.target)").font(.title2.bold()).monospacedDigit(); Text("\(a.target - a.targetMetadata) " + L("Nutzdateien") + " · \(a.targetMetadata) " + L("Metadaten")).font(.caption2).foregroundStyle(.secondary) }
                     }
-                    let verified = a.matches && model.status == "Synchronisiert"
-                    Label(verified ? L("Dateibestand vollständig überprüft") : L("Prüfung nicht bestätigt – siehe Protokoll"), systemImage: verified ? "checkmark.shield" : "exclamationmark.triangle").font(.caption).foregroundStyle(verified ? Color.green : Color.orange)
-                    if a.error != nil {
+                    let verified = a.inventoryMatches
+                    Label(verified ? L("Dateipfade und Größen stimmen überein") : L("Prüfung nicht bestätigt – siehe Protokoll"), systemImage: verified ? "checkmark.shield" : "exclamationmark.triangle").font(.caption).foregroundStyle(verified ? Color.green : Color.orange)
+                    if a.error != nil || a.controlError != nil {
                         Text(L("Zählung oder Kontrolllauf unvollständig")).font(.caption2).foregroundStyle(Color.orange)
+                    }
+                    if let total = a.controlChanges {
+                        Text(L("rsync-Kontrolllauf") + ": \(total) " + L("Abweichungen")).font(.caption).foregroundStyle(total == 0 ? Color.green : Color.orange)
+                        if total > 0 {
+                            Text("AppleDouble: \(a.controlMetadata) · Finder: \(a.controlFinder) · " + L("Ordnerzeiten") + ": \(a.controlDirectoryTimes) · " + L("Weitere") + ": \(total - a.advisoryChanges)").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                     if !verified {
                         Text(L("Fehlend: ") + String(a.missing) + L(" · Zusätzlich: ") + String(a.extra) + L(" · Abweichend: ") + String(a.different)).font(.caption2).foregroundStyle(.secondary)
@@ -139,6 +145,7 @@ struct SettingsView: View {
                 Label(L("Nur Quelle → Ziel spiegeln"), systemImage: "shield.checkered")
                 Toggle(isOn: $model.draftDeleteFirst) { Label(L("Überflüssige Zieldateien zuerst löschen"), systemImage: "trash") }.toggleStyle(.switch).disabled(model.busy).help(L("Spart Platz vor dem Kopieren. Bei Abbruch können bereits Dateien gelöscht sein."))
                 Toggle(isOn: $model.draftVerifyRsync) { Label(L("Zusätzlicher rsync-Kontrolllauf"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy).help(L("Rein lesender Kontrolllauf nach der Übertragung. Kann länger dauern."))
+                Toggle(isOn: $model.draftNasCompatibility) { Label(L("NAS-Kompatibilitätsmodus"), systemImage: "externaldrive") }.toggleStyle(.switch).disabled(model.busy).help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen."))
                 Toggle(isOn: $model.draftChecksum) { Label(L("Dateiinhalte per Prüfsumme vergleichen"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy)
                 Toggle(isOn: $model.draftAwake) { Label(L("Ruhezustand während Sync verhindern"), systemImage: "moon.zzz") }.toggleStyle(.switch).disabled(model.busy)
                 Label(L("Löschungen werden auch im Ziel übernommen."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.orange).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))

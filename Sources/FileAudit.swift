@@ -12,10 +12,18 @@ struct FileAudit {
     var diagnostics = [String]()
     var omittedDiagnostics = 0
     var controlChanges: Int? = nil
+    var controlMetadata = 0, controlFinder = 0, controlDirectoryTimes = 0
+    var nasCompatibility = false
+    var controlError: String? = nil
     var error: String? = nil
+    var inventoryMatches: Bool {
+        error == nil && source == target && sourceDirectories == targetDirectories && missing == 0 && extra == 0 && different == 0
+    }
+    var advisoryChanges: Int { controlMetadata + controlFinder + controlDirectoryTimes }
+    var blockingChanges: Int { max(0, (controlChanges ?? 0) - (nasCompatibility ? advisoryChanges : 0)) }
+    var hasAdvisories: Bool { nasCompatibility && advisoryChanges > 0 }
     var matches: Bool {
-        error == nil && source == target && sourceDirectories == targetDirectories &&
-        missing == 0 && extra == 0 && different == 0 && (controlChanges ?? 0) == 0
+        inventoryMatches && controlError == nil && blockingChanges == 0 && !hasAdvisories
     }
     mutating func note(_ text: String) {
         if diagnostics.count < 200 { diagnostics.append(text) } else { omittedDiagnostics += 1 }
@@ -24,6 +32,8 @@ struct FileAudit {
         "Files: source=\(source), destination=\(target); directories: \(sourceDirectories)/\(targetDirectories); missing=\(missing), extra=\(extra), different=\(different)\n" +
         "Metadata files (included): \(sourceMetadata)/\(targetMetadata); temporary files (included): \(sourceTemporary)/\(targetTemporary); excluded root entries: \(sourceExcluded)/\(targetExcluded); skipped mount directories: \(sourceMounts)/\(targetMounts)\n" +
         "Read-only rsync control changes: \(controlChanges.map { String($0) } ?? "not run")\n" +
+        "Control detail: AppleDouble=\(controlMetadata), Finder=\(controlFinder), directory timestamps=\(controlDirectoryTimes), blocking=\(blockingChanges); NAS compatibility=\(nasCompatibility)\n" +
+        (controlError.map { "Control error: " + $0 + "\n" } ?? "") +
         (error.map { "Verification error: " + $0 + "\n" } ?? "") + diagnostics.joined(separator: "\n") + "\nOmitted diagnostics: \(omittedDiagnostics)\n"
     }
 }
@@ -140,20 +150,47 @@ func audit(_ s: Settings) -> FileAudit {
 // rsync 2.x/openrsync use 9-character itemized codes, modern rsync uses 11.
 // A dry run with itemize-changes and without stats/progress is normally silent
 // on a clean tree. Treat unknown diagnostic output as an unconfirmed check.
+struct ControlDetail {
+    var total = 0, metadata = 0, finder = 0, directoryTimes = 0
+}
 func readRsyncControl(logURL: URL, offset: UInt64) throws -> Int {
+    try readRsyncDetail(logURL: logURL, offset: offset).total
+}
+func readRsyncDetail(logURL: URL, offset: UInt64) throws -> ControlDetail {
     let handle = try FileHandle(forReadingFrom: logURL)
     defer { try? handle.close() }
     try handle.seek(toOffset: offset)
-    var changes = 0
+    var changes = ControlDetail()
     var buffer = Data()
     func consume(_ data: Data) throws {
         let line = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         if line.isEmpty { return }
-        if line.hasPrefix("*deleting") { changes += 1; return }
+        if line.hasPrefix("*deleting ") {
+            changes.total += 1
+            let path = line.dropFirst(10).drop(while: { $0 == " " })
+            // Finder housekeeping only; never downgrade deletion of AppleDouble or data.
+            if path.split(separator: "/").last == ".DS_Store", !path.hasSuffix("/") { changes.finder += 1 }
+            return
+        }
         let chars = Array(line.utf8)
         if chars.count > 10, [UInt8(60), 62, 99, 104, 46].contains(chars[0]), [UInt8(102), 100, 76, 68, 83].contains(chars[1]),
            chars[9] == 32 || (chars.count > 12 && chars[11] == 32) {
-            changes += 1; return
+            changes.total += 1
+            let codeLength = chars[9] == 32 ? 9 : 11
+            let code = Array(chars.prefix(codeLength))
+            let path = String(decoding: chars.dropFirst(codeLength + 1), as: UTF8.self)
+            let name = path.split(separator: "/").last ?? ""
+            // Only existing regular file size/time changes, not new files, links,
+            // deletions, checksums or unknown flags. Keep the raw log for diagnosis.
+            if code[0] == 62 && code[1] == 102 && code[2] == 46 &&
+               code[3...4].allSatisfy({ [UInt8(46), 115, 116, 84].contains($0) }) &&
+               code.dropFirst(5).allSatisfy({ $0 == 46 }) && !path.hasSuffix("/") {
+                if name.hasPrefix("._") { changes.metadata += 1 }
+                else if name == ".DS_Store" { changes.finder += 1 }
+            } else if code[0] == 46 && code[1] == 100 && code[2] == 46 && code[3] == 46 && code[4] == 116 && code.dropFirst(5).allSatisfy({ $0 == 46 }) {
+                changes.directoryTimes += 1
+            }
+            return
         }
         if line == "sending incremental file list" || line == "sending file list" || line == "building file list ... done" || line == "done" { return }
         if line.range(of: #"^sent [0-9,.]+ bytes  received [0-9,.]+ bytes  [0-9,.]+ bytes/sec$"#, options: .regularExpression) != nil { return }
