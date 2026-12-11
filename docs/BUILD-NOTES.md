@@ -1,4 +1,4 @@
-# FolderSync 4.1.8 — macOS
+# FolderSync 4.1.9 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -64,3 +64,9 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 ## 4.1.8 — NAS Compatibility
 - Optional NAS compatibility mode (off by default) categorizes read-only control results for network endpoints. Existing AppleDouble size/time differences, Finder housekeeping and directory timestamps are displayed separately. Unknown output, new files, AppleDouble deletions, checksum changes and actual data differences still block verification. Metadata differences remain an amber warning, not full success.
 - Inventory and rsync control results displayed independently. No change to transfer flags, exclusions or deletion behavior; repeated metadata transfers are not yet eliminated. Native macOS/QNAP tests required.
+
+## 4.1.9 — NAS Efficiency
+- Optional metadata fast pass, disabled by default. Requires NAS compatibility and read-only control enabled, checksum disabled, and a previous completed full transfer plus nonblocking verification for the same endpoints during this app session within 24 hours.
+- The ordinary dry-run estimate is itemized when eligible. Only a strictly parsed list of existing AppleDouble size/time differences, with an exact match to the estimated transfer count, permits deferral. No writing rsync is launched in that case. An independent inventory and fresh read-only control still run; the result remains a warning, not full success. Other changes, deletions, new files, unknown output and incompatible rsync output fall back to normal transfer.
+- No exclusions or copy/delete flag changes. Metadata can remain stale until a full sync; disable the switch to force a full sync now. After restart or expiry of 24 hours a full run is required. This is a conservative opt-in mitigation, not a fix of the underlying SMB/AppleDouble representation or a byte-level verification.
+- Native macOS/QNAP testing required.

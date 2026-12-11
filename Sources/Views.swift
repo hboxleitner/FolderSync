@@ -112,6 +112,7 @@ struct SettingsView: View {
                     if a.error != nil || a.controlError != nil {
                         Text(L("Zählung oder Kontrolllauf unvollständig")).font(.caption2).foregroundStyle(Color.orange)
                     }
+                    if a.metadataDeferred { Text(L("Metadatenübertragung zurückgestellt – kein Schreibzugriff")).font(.caption).foregroundStyle(Color.orange) }
                     if let total = a.controlChanges {
                         Text(L("rsync-Kontrolllauf") + ": \(total) " + L("Abweichungen")).font(.caption).foregroundStyle(total == 0 ? Color.green : Color.orange)
                         if total > 0 {
@@ -146,6 +147,10 @@ struct SettingsView: View {
                 Toggle(isOn: $model.draftDeleteFirst) { Label(L("Überflüssige Zieldateien zuerst löschen"), systemImage: "trash") }.toggleStyle(.switch).disabled(model.busy).help(L("Spart Platz vor dem Kopieren. Bei Abbruch können bereits Dateien gelöscht sein."))
                 Toggle(isOn: $model.draftVerifyRsync) { Label(L("Zusätzlicher rsync-Kontrolllauf"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy).help(L("Rein lesender Kontrolllauf nach der Übertragung. Kann länger dauern."))
                 Toggle(isOn: $model.draftNasCompatibility) { Label(L("NAS-Kompatibilitätsmodus"), systemImage: "externaldrive") }.toggleStyle(.switch).disabled(model.busy).help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen."))
+                if model.draftNasCompatibility {
+                    Toggle(isOn: $model.draftMetadataFast) { Label(L("Metadaten-Schnelllauf"), systemImage: "bolt.shield") }.toggleStyle(.switch).disabled(model.busy || !model.draftVerifyRsync || model.draftChecksum).help(L("Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich."))
+                    if model.draftMetadataFast { Text(L("Metadaten können bis zum Vollsync veraltet bleiben. Nach Neustart oder spätestens nach 24 Stunden beim nächsten Lauf wird vollständig synchronisiert.")).font(.caption2).foregroundStyle(Color.orange) }
+                }
                 Toggle(isOn: $model.draftChecksum) { Label(L("Dateiinhalte per Prüfsumme vergleichen"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy)
                 Toggle(isOn: $model.draftAwake) { Label(L("Ruhezustand während Sync verhindern"), systemImage: "moon.zzz") }.toggleStyle(.switch).disabled(model.busy)
                 Label(L("Löschungen werden auch im Ziel übernommen."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.orange).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))

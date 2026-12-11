@@ -102,3 +102,27 @@ advisory.nasCompatibility = true
 check(advisory.inventoryMatches && advisory.blockingChanges == 0 && advisory.hasAdvisories && !advisory.matches, "NAS advisories remain visible, never full success")
 advisory.controlError = "failed"
 check(!advisory.matches, "control error never passes")
+
+// The metadata-only optimization is stricter than the advisory classifier.
+func planDetail(_ text: String) throws -> ControlDetail {
+    try Data(text.utf8).write(to: log)
+    return try readRsyncDetail(logURL: log, offset: 0, allowStats: true)
+}
+let simulatedPlan = (0..<791).map { ">f.st.... folder/._photo\($0).jpg\n" }.joined() + ">f.st.... folder/._Icon\\#015\n" + "Number of files: 4270\nNumber of files transferred: 792\nTotal file size: 66042806730 B\nTotal transferred file size: 132000000 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 432812 B\nFile list generation time: 0.090 seconds\nFile list transfer time: 0.078 seconds\nTotal sent: 442069 B\nTotal received: 9128 B\n\nsent 442069 bytes  received 9128 bytes  84413 bytes/sec\ntotal size is 66042806730  speedup is 146372.44\n"
+let metadataOnly = try planDetail(simulatedPlan)
+check(metadataOnly.canDeferMetadata(estimatedFiles: 792), "792 existing AppleDouble changes and stats allow read-only fast pass")
+check(!metadataOnly.canDeferMetadata(estimatedFiles: 793), "mismatching transfer count forces regular transfer")
+for ordinary in [">f.st.... photo.jpg", ">f+++++++ folder/._new", "*deleting folder/._old", "*deleting folder/.DS_Store", ".d..t.... folder/", ">fcst.... folder/._photo", ">f....... folder/._photo", ">f.ts.... folder/._photo"] {
+    let mixed = try planDetail(">f.st.... folder/._existing\n" + ordinary + "\n")
+    check(!mixed.canDeferMetadata(estimatedFiles: 2), "regular transfer required for \(ordinary)")
+}
+let modernMetadata = try planDetail(">f.st...... folder/._photo\n")
+check(modernMetadata.canDeferMetadata(estimatedFiles: 1), "modern rsync itemized code supported")
+let noChanges = try planDetail("")
+check(!noChanges.canDeferMetadata(estimatedFiles: 0), "empty plan does not trigger deferral")
+var unknownPlanRejected = false
+do { _ = try planDetail(">f.st.... ._photo\nrsync: unexpected error\n") } catch { unknownPlanRejected = true }
+check(unknownPlanRejected, "unknown diagnostics force regular transfer")
+var deferredAudit = FileAudit(controlChanges: 0)
+deferredAudit.metadataDeferred = true
+check(deferredAudit.inventoryMatches && !deferredAudit.matches, "deferred metadata never produces full success even if control is clean")

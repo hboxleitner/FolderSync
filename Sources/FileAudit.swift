@@ -14,6 +14,7 @@ struct FileAudit {
     var controlChanges: Int? = nil
     var controlMetadata = 0, controlFinder = 0, controlDirectoryTimes = 0
     var nasCompatibility = false
+    var metadataDeferred = false
     var controlError: String? = nil
     var error: String? = nil
     var inventoryMatches: Bool {
@@ -23,7 +24,7 @@ struct FileAudit {
     var blockingChanges: Int { max(0, (controlChanges ?? 0) - (nasCompatibility ? advisoryChanges : 0)) }
     var hasAdvisories: Bool { nasCompatibility && advisoryChanges > 0 }
     var matches: Bool {
-        inventoryMatches && controlError == nil && blockingChanges == 0 && !hasAdvisories
+        inventoryMatches && controlError == nil && blockingChanges == 0 && !hasAdvisories && !metadataDeferred
     }
     mutating func note(_ text: String) {
         if diagnostics.count < 200 { diagnostics.append(text) } else { omittedDiagnostics += 1 }
@@ -33,6 +34,7 @@ struct FileAudit {
         "Metadata files (included): \(sourceMetadata)/\(targetMetadata); temporary files (included): \(sourceTemporary)/\(targetTemporary); excluded root entries: \(sourceExcluded)/\(targetExcluded); skipped mount directories: \(sourceMounts)/\(targetMounts)\n" +
         "Read-only rsync control changes: \(controlChanges.map { String($0) } ?? "not run")\n" +
         "Control detail: AppleDouble=\(controlMetadata), Finder=\(controlFinder), directory timestamps=\(controlDirectoryTimes), blocking=\(blockingChanges); NAS compatibility=\(nasCompatibility)\n" +
+        (metadataDeferred ? "Metadata-only transfer deferred; no writing rsync launched.\n" : "") +
         (controlError.map { "Control error: " + $0 + "\n" } ?? "") +
         (error.map { "Verification error: " + $0 + "\n" } ?? "") + diagnostics.joined(separator: "\n") + "\nOmitted diagnostics: \(omittedDiagnostics)\n"
     }
@@ -152,11 +154,15 @@ func audit(_ s: Settings) -> FileAudit {
 // on a clean tree. Treat unknown diagnostic output as an unconfirmed check.
 struct ControlDetail {
     var total = 0, metadata = 0, finder = 0, directoryTimes = 0
+    var strictExistingMetadata = 0
+    func canDeferMetadata(estimatedFiles: Int64) -> Bool {
+        total > 0 && total == strictExistingMetadata && Int64(total) == estimatedFiles
+    }
 }
 func readRsyncControl(logURL: URL, offset: UInt64) throws -> Int {
     try readRsyncDetail(logURL: logURL, offset: offset).total
 }
-func readRsyncDetail(logURL: URL, offset: UInt64) throws -> ControlDetail {
+func readRsyncDetail(logURL: URL, offset: UInt64, allowStats: Bool = false) throws -> ControlDetail {
     let handle = try FileHandle(forReadingFrom: logURL)
     defer { try? handle.close() }
     try handle.seek(toOffset: offset)
@@ -185,13 +191,24 @@ func readRsyncDetail(logURL: URL, offset: UInt64) throws -> ControlDetail {
             if code[0] == 62 && code[1] == 102 && code[2] == 46 &&
                code[3...4].allSatisfy({ [UInt8(46), 115, 116, 84].contains($0) }) &&
                code.dropFirst(5).allSatisfy({ $0 == 46 }) && !path.hasSuffix("/") {
-                if name.hasPrefix("._") { changes.metadata += 1 }
+                if name.hasPrefix("._") {
+                    changes.metadata += 1
+                    // Narrower than advisory classification: exact size/time flags,
+                    // an actual change, and no raw control characters. Escaped paths
+                    // are never used for filesystem operations.
+                    if (code[3] == 115 || code[3] == 46) && (code[4] == 116 || code[4] == 84 || code[4] == 46),
+                       code[3] != 46 || code[4] != 46,
+                       name.count > 2, !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+                        changes.strictExistingMetadata += 1
+                    }
+                }
                 else if name == ".DS_Store" { changes.finder += 1 }
             } else if code[0] == 46 && code[1] == 100 && code[2] == 46 && code[3] == 46 && code[4] == 116 && code.dropFirst(5).allSatisfy({ $0 == 46 }) {
                 changes.directoryTimes += 1
             }
             return
         }
+        if allowStats, line.range(of: #"^(Number of files|Number of regular files transferred|Number of files transferred|Number of created files|Number of deleted files|Total file size|Total transferred file size|Literal data|Unmatched data|Matched data|File list size|File list generation time|File list transfer time|Total sent|Total received|Total bytes sent|Total bytes received): [0-9][0-9,.]*( B| bytes| seconds)?( \([a-z0-9, :]+\))?$"#, options: .regularExpression) != nil { return }
         if line == "sending incremental file list" || line == "sending file list" || line == "building file list ... done" || line == "done" { return }
         if line.range(of: #"^sent [0-9,.]+ bytes  received [0-9,.]+ bytes  [0-9,.]+ bytes/sec$"#, options: .regularExpression) != nil { return }
         if line.range(of: #"^total size is [0-9,.]+  speedup is [0-9,.]+( \(DRY RUN\))?$"#, options: .regularExpression) != nil { return }

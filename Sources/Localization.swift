@@ -1,6 +1,11 @@
 import Foundation
 
 private let english: [String: String] = [
+    "Metadaten-Schnelllauf": "Metadata fast pass",
+    "Metadatenabweichungen – Übertragung zurückgestellt": "Metadata differences – transfer deferred",
+    "Metadatenübertragung zurückgestellt – kein Schreibzugriff": "Metadata transfer deferred – read-only run",
+    "Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich.": "Defer transfer only for existing AppleDouble differences until the next full sync. Metadata may remain stale. Verification required.",
+    "Metadaten können bis zum Vollsync veraltet bleiben. Nach Neustart oder spätestens nach 24 Stunden beim nächsten Lauf wird vollständig synchronisiert.": "Metadata may remain stale until a full sync. A full transfer runs after restart or on the next run after 24 hours.",
     "NAS-Kompatibilitätsmodus": "NAS compatibility mode",
     "Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen.": "Report NAS metadata warnings separately; do not exclude files.",
     "Metadatenabweichungen – siehe Protokoll": "Metadata differences – see log",
