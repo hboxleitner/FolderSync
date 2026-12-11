@@ -15,7 +15,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.6"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.7"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
         a.informativeText = "Performance Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
@@ -27,13 +27,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
 
     @Published var deleteFirst = UserDefaults.standard.object(forKey: "deleteFirstV415") as? Bool ?? true
     @Published var draftDeleteFirst = true
+    @Published var verifyRsync = UserDefaults.standard.bool(forKey: "verifyRsync")
+    @Published var draftVerifyRsync = false
     @Published var draftChecksum = false
     @Published var draftAwake = true
     @Published var draftEfficient = true
     @Published var draftLogin = false
     var hasChanges: Bool {
         guard let s = settings else { return true }
-        return draftDeleteFirst != deleteFirst || draftSource != s.source.path || draftTarget != s.target.path || draftInterval != Int(s.interval) || draftAuto != !paused || draftChecksum != checksum || draftAwake != awake || draftEfficient != efficient || draftLogin != (SMAppService.mainApp.status == .enabled)
+        return draftVerifyRsync != verifyRsync || draftDeleteFirst != deleteFirst || draftSource != s.source.path || draftTarget != s.target.path || draftInterval != Int(s.interval) || draftAuto != !paused || draftChecksum != checksum || draftAwake != awake || draftEfficient != efficient || draftLogin != (SMAppService.mainApp.status == .enabled)
     }
     var burstStart: Date?
     var changedPaths = Set<String>()
@@ -122,7 +124,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         return "arrow.triangle.2.circlepath"
     }
     var statusColor: Color {
-        if process != nil { return .blue }; if paused { return .gray }; if status.contains("Warte") || status.contains("getrennt") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert" { return .green }; return .secondary
+        if process != nil || checking { return .blue }; if status.contains("Warte") || status.contains("getrennt") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert", auditResult?.matches == true { return .green }; if paused { return .gray }; return .secondary
     }
     func saveOptions() { UserDefaults.standard.set(checksum, forKey: "checksum"); UserDefaults.standard.set(awake, forKey: "awake") }
     func record(_ entry: HistoryEntry) {
@@ -134,7 +136,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         guard let s = settings else { alert("Zuerst Einstellungen speichern."); return }
         let panel = NSSavePanel(); panel.nameFieldStringValue = "FolderSync-Konfiguration.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]; try encoder.encode(PortableConfig(source: s.source.path, target: s.target.path, interval: Int(s.interval), automatic: !paused, checksum: checksum, awake: awake, login: SMAppService.mainApp.status == .enabled, efficient: efficient, deleteFirst: deleteFirst)).write(to: url, options: .atomic) } catch { alert(error.localizedDescription) }
+        do { let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]; try encoder.encode(PortableConfig(source: s.source.path, target: s.target.path, interval: Int(s.interval), automatic: !paused, checksum: checksum, awake: awake, login: SMAppService.mainApp.status == .enabled, efficient: efficient, deleteFirst: deleteFirst, verifyRsync: verifyRsync)).write(to: url, options: .atomic) } catch { alert(error.localizedDescription) }
     }
     @objc func importConfig() {
         guard !busy else { return }; editing = true; defer { editing = false }
@@ -143,7 +145,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         do {
             let c = try JSONDecoder().decode(PortableConfig.self, from: Data(contentsOf: url)); guard c.version == 1, [30,60,300,900,3600,7200,28800].contains(c.interval) else { throw NSError(domain: "FolderSync", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unbekanntes Konfigurationsformat."]) }
             // Imported paths are suggestions only; pause before applying and bind fresh identities on this Mac.
-            if !paused { togglePause() }; setup(); draftSource = c.source; draftTarget = c.target; draftInterval = c.interval; draftAuto = false; draftChecksum = c.checksum; draftAwake = c.awake; draftEfficient = c.efficient ?? true; draftDeleteFirst = c.deleteFirst ?? true; draftLogin = SMAppService.mainApp.status == .enabled
+            if !paused { togglePause() }; setup(); draftSource = c.source; draftTarget = c.target; draftInterval = c.interval; draftAuto = false; draftChecksum = c.checksum; draftAwake = c.awake; draftEfficient = c.efficient ?? true; draftDeleteFirst = c.deleteFirst ?? true; draftVerifyRsync = c.verifyRsync ?? false; draftLogin = SMAppService.mainApp.status == .enabled
             alert("Konfiguration geladen. Quelle und Ziel prüfen bzw. neu auswählen und speichern. Automatik und Autostart anschließend bewusst aktivieren. Exportierte Automatik: \(c.automatic ? "An" : "Aus"), Autostart: \(c.login ? "An" : "Aus").")
         } catch { alert(error.localizedDescription) }
     }
@@ -153,7 +155,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.1.6", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.1.7", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -354,7 +356,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         draftTarget = settings?.target.path ?? ""
         draftInterval = Int(settings?.interval ?? 60)
         draftAuto = !paused
-        draftDeleteFirst = deleteFirst; draftChecksum = checksum; draftAwake = awake; draftEfficient = efficient; draftLogin = SMAppService.mainApp.status == .enabled
+        draftDeleteFirst = deleteFirst; draftVerifyRsync = verifyRsync; draftChecksum = checksum; draftAwake = awake; draftEfficient = efficient; draftLogin = SMAppService.mainApp.status == .enabled
         previewText = ""; preview = nil
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.delegate = self; w.title = "FolderSync"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
@@ -392,7 +394,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                 guard a.runModal() == .alertSecondButtonReturn else { return }
             }
             UserDefaults.standard.set(try JSONEncoder().encode(s), forKey: "settings")
-            if settings?.source.path != s.source.path || settings?.target.path != s.target.path { auditResult = nil; preview = nil }; settings = s; deleteFirst = draftDeleteFirst; UserDefaults.standard.set(deleteFirst, forKey: "deleteFirstV415"); checksum = draftChecksum; awake = draftAwake; efficient = draftEfficient; saveOptions(); UserDefaults.standard.set(efficient, forKey: "efficient"); if draftLogin != (SMAppService.mainApp.status == .enabled) { toggleLogin() }; draftLogin = SMAppService.mainApp.status == .enabled; paused = !draftAuto; UserDefaults.standard.set(paused, forKey: "paused"); configureWatch(); status = paused ? "Pausiert" : "Bereit"; rebuild()
+            if settings?.source.path != s.source.path || settings?.target.path != s.target.path { auditResult = nil; preview = nil }; settings = s; verifyRsync = draftVerifyRsync; UserDefaults.standard.set(verifyRsync, forKey: "verifyRsync"); deleteFirst = draftDeleteFirst; UserDefaults.standard.set(deleteFirst, forKey: "deleteFirstV415"); checksum = draftChecksum; awake = draftAwake; efficient = draftEfficient; saveOptions(); UserDefaults.standard.set(efficient, forKey: "efficient"); if draftLogin != (SMAppService.mainApp.status == .enabled) { toggleLogin() }; draftLogin = SMAppService.mainApp.status == .enabled; paused = !draftAuto; UserDefaults.standard.set(paused, forKey: "paused"); configureWatch(); status = paused ? "Pausiert" : "Bereit"; rebuild()
             if run { editing = false; sync(force: true) }
         } catch { alert(error.localizedDescription) }
     }
@@ -441,16 +443,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
             try fm.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             _ = try prepareLog()
             let handle = try FileHandle(forWritingTo: logURL); handle.seekToEndOfFile(); handle.write(Data("\n--- \(Date()) ---\nQuelle: \(s.source.path)\nZiel: \(s.target.path)\n".utf8))
-            let outputStart = handle.offsetInFile; cancelled = false; preview = nil; auditResult = nil; logOffset = outputStart; progressBuffer = ""; transfer = TransferMeter(); elapsedText = "00:00:00"; planning = !dry; transferDryRun = dry; runStarted = Date(); let usedChecksum = checksum
+            let outputStart = handle.offsetInFile; cancelled = false; preview = nil; auditResult = nil; logOffset = outputStart; progressBuffer = ""; transfer = TransferMeter(); elapsedText = "00:00:00"; planning = !dry; transferDryRun = dry; runStarted = Date(); let usedChecksum = checksum; let usedVerifyRsync = verifyRsync
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
             var args = ["-rltx", "--links", (deleteFirst ? "--delete-before" : "--delete-after"), "--delay-updates", "--itemize-changes", "--progress", "--stats"]
             if usedChecksum { args.append("--checksum") }
             handle.write(Data(("Löschmodus: " + (deleteFirst ? "--delete-before" : "--delete-after") + "\n").utf8))
             // Never copy or delete macOS volume-management directories.
-            for name in [".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100", ".VolumeIcon.icns"] { args += ["--exclude=/" + name] }
+            for name in excludedNames.sorted() { args += ["--exclude=/" + name] }
             if dry { args.append("--dry-run") }
             args += ["--", s.source.path + "/", s.target.path + "/"]
             if efficient && !force { p.executableURL = URL(fileURLWithPath: "/usr/bin/nice"); p.arguments = ["-n", "10", "/usr/bin/rsync"] + args } else { p.arguments = args }; p.standardOutput = handle; p.standardError = handle; var env = ProcessInfo.processInfo.environment; env["LC_ALL"] = "C"; p.environment = env
+            let controlArgs = args.filter { $0 != "--progress" && $0 != "--stats" }
+            let controlLowPriority = efficient && !force
+            let runLog = logURL
             p.terminationHandler = { [weak self] done in DispatchQueue.main.async {
                 try? handle.close(); guard let self = self else { return }; let wasPlanning = self.planning; self.readProgress(); self.planning = false; self.progressTimer?.invalidate(); self.progressTimer = nil; if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }; self.process = nil; self.safetyTimer?.invalidate(); self.safetyTimer = nil
                 let wasCancelled = self.cancelled
@@ -458,16 +463,43 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                 
                 self.checking = true; self.status = "Dateibestand wird geprüft …"; self.rebuild()
                 DispatchQueue.global(qos: .utility).async {
-                    let checked = processOK && !dry ? try? audit(s) : nil
+                    var checked = processOK && !dry ? audit(s) : nil
+                    if usedVerifyRsync, var a = checked, a.error == nil {
+                        do {
+                            guard s.source.valid(), s.target.valid() else { throw CocoaError(.fileReadUnknown) }
+                            let log = try FileHandle(forWritingTo: runLog); defer { try? log.close() }
+                            log.seekToEndOfFile(); log.write(Data("\n--- Read-only post-sync rsync control ---\n".utf8))
+                            let offset = log.offsetInFile
+                            let control = Process(); control.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
+                            var options = controlArgs
+                            guard let i = options.firstIndex(of: "--") else { throw CocoaError(.fileReadUnknown) }
+                            options.insert("--dry-run", at: i)
+                            if controlLowPriority {
+                                control.executableURL = URL(fileURLWithPath: "/usr/bin/nice")
+                                options = ["-n", "10", "/usr/bin/rsync"] + options
+                            }
+                            control.arguments = options; control.environment = env; control.standardOutput = log; control.standardError = log
+                            try control.run(); control.waitUntilExit()
+                            guard control.terminationReason == .exit, control.terminationStatus == 0, s.source.valid(), s.target.valid() else {
+                                throw NSError(domain: "FolderSync.Audit", code: 2, userInfo: [NSLocalizedDescriptionKey: "Read-only rsync control failed (code \(control.terminationStatus))"])
+                            }
+                            a.controlChanges = try readRsyncControl(logURL: runLog, offset: offset)
+                        } catch { a.error = error.localizedDescription }
+                        checked = a
+                    }
+                    let finalAudit = checked
                     let summary = dry && processOK ? self.parsePreview(from: outputStart) : nil
                     DispatchQueue.main.async {
-                        self.auditResult = checked; self.preview = summary; self.checking = false
+                        self.preview = summary; self.checking = false
+                        var checked = finalAudit
+                        if var a = checked, !s.source.valid() || !s.target.valid() { a.error = "Endpoint identity changed after verification"; checked = a }
+                        self.auditResult = checked
                         let ok = processOK && (dry ? self.preview != nil : checked?.matches == true) && s.source.valid() && s.target.valid()
                         if wasCancelled { self.status = "Abgebrochen – Automatik pausiert" }
                         else if dry { self.previewText = ok ? "Testlauf abgeschlossen – keine Dateien verändert." : "Fehler im Testlauf oder Prüfung – siehe Protokoll."; self.status = ok ? "Bereit" : "Fehler im Testlauf" }
                         else if ok { self.status = "Synchronisiert"; self.last = "Letzter Sync: " + DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium); UserDefaults.standard.set(self.last, forKey: "last") }
                         else { self.status = "Fehler / Sync unvollständig – siehe Protokoll" }
-                        if let h = try? FileHandle(forWritingTo: self.logURL) { h.seekToEndOfFile(); h.write(Data("\nErgebnis: \(self.status), rsync-Code: \(done.terminationStatus), Prüfung: \(String(describing: checked))\n".utf8)); try? h.close() }
+                        if let h = try? FileHandle(forWritingTo: self.logURL) { h.seekToEndOfFile(); h.write(Data("\nErgebnis: \(self.status), rsync-Code: \(done.terminationStatus), Prüfung: \(checked?.logSummary ?? "not available")\n".utf8)); try? h.close() }
                         self.record(HistoryEntry(logName: self.currentLog?.lastPathComponent, date: self.runStarted, duration: Date().timeIntervalSince(self.runStarted), source: s.source.path, target: s.target.path, result: ok ? "Erfolgreich" : (wasCancelled ? "Abgebrochen" : "Fehler / unvollständig"), dry: dry, checksum: usedChecksum))
                         self.rebuild(); self.updateCountdown()
                         if dry && !self.stopping { if let p = summary { self.alert("Testlauf (keine Änderungen)\nNeu: \(p.added) · Aktualisiert: \(p.updated) · Löschungen: \(p.deleted) · Weitere: \(p.other)") } else { self.alert("Testlauf fehlgeschlagen – siehe Protokolle.") } }

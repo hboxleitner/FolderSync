@@ -1,0 +1,93 @@
+import Foundation
+
+let fm = FileManager.default
+let work = fm.temporaryDirectory.appendingPathComponent("foldersync-audit-tests-" + UUID().uuidString)
+try fm.createDirectory(at: work, withIntermediateDirectories: true)
+defer { try? fm.removeItem(at: work) }
+let src = work.appendingPathComponent("source")
+let dst = work.appendingPathComponent("destination")
+try fm.createDirectory(at: src, withIntermediateDirectories: true)
+try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+let settings = Settings(source: Endpoint(path: src.path), target: Endpoint(path: dst.path))
+func put(_ root: URL, _ path: String, _ text: String = "abcd") throws {
+    let file = root.appendingPathComponent(path)
+    try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: file)
+}
+func check(_ expression: @autoclosure () -> Bool, _ label: String) {
+    guard expression() else { fatalError("FAIL: " + label) }
+    print("PASS: " + label)
+}
+for root in [src,dst] {
+    try put(root, "pictures/a.jpg")
+    try put(root, "pictures/._a.jpg", "metadata")
+    try put(root, "pictures/.DS_Store", "finder")
+    try put(root, "pictures/.~tmp~/partial", "temp")
+    try put(root, "catalog.app/Contents/Resources/resource")
+    try put(root, "hidden/.hidden")
+    try fm.createDirectory(at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
+    try fm.createSymbolicLink(atPath: root.appendingPathComponent("link").path, withDestinationPath: "pictures/a.jpg")
+}
+try put(src,".Spotlight-V100/index","different")
+let equal = audit(settings)
+check(equal.matches, "matching nested tree, hidden files, package contents, empty folder, symlink and excluded root")
+check(equal.source == 7 && equal.target == 7 && equal.sourceMetadata == 2 && equal.targetMetadata == 2 && equal.sourceTemporary == 1, "same file and metadata counts; temporary file included")
+check(equal.sourceExcluded == 1 && equal.targetExcluded == 0, "excluded root entries counted separately")
+try put(dst, "extra.txt")
+let extra = audit(settings)
+check(!extra.matches && extra.extra == 1 && extra.target == 8, "extra file detected and counted")
+try fm.removeItem(at: dst.appendingPathComponent("extra.txt"))
+try fm.removeItem(at: dst.appendingPathComponent("pictures/a.jpg"))
+try put(dst,"pictures/b.jpg")
+let differentPaths = audit(settings)
+check(!differentPaths.matches && differentPaths.source == differentPaths.target && differentPaths.extra == 1 && differentPaths.missing == 1, "equal totals but different names fail")
+try fm.removeItem(at: dst.appendingPathComponent("pictures/b.jpg"))
+try put(dst,"pictures/a.jpg","longer")
+check(audit(settings).different == 1 && !audit(settings).matches, "different file size fails")
+try put(dst,"pictures/a.jpg")
+try fm.removeItem(at: dst.appendingPathComponent("empty"))
+check(!audit(settings).matches && audit(settings).sourceDirectories != audit(settings).targetDirectories, "missing empty directory detected")
+try fm.createDirectory(at: dst.appendingPathComponent("empty"), withIntermediateDirectories: true)
+try fm.removeItem(at: dst.appendingPathComponent("link"))
+try fm.createSymbolicLink(atPath: dst.appendingPathComponent("link").path, withDestinationPath: "pictures/other.jpg")
+check(!audit(settings).matches, "different symlink target fails")
+try fm.removeItem(at: dst.appendingPathComponent("link"))
+try fm.createSymbolicLink(atPath: dst.appendingPathComponent("link").path, withDestinationPath: "pictures/a.jpg")
+try fm.moveItem(at: dst.appendingPathComponent("pictures/a.jpg"), to: dst.appendingPathComponent("pictures/rename-temp"))
+try fm.moveItem(at: dst.appendingPathComponent("pictures/rename-temp"), to: dst.appendingPathComponent("pictures/A.JPG"))
+check(!audit(settings).matches, "case-spelling difference is not silently accepted")
+try fm.moveItem(at: dst.appendingPathComponent("pictures/A.JPG"), to: dst.appendingPathComponent("pictures/rename-temp"))
+try fm.moveItem(at: dst.appendingPathComponent("pictures/rename-temp"), to: dst.appendingPathComponent("pictures/a.jpg"))
+check(audit(settings).matches,"restored tree verifies")
+check(!FileAudit(source: 768, target: 3391).matches, "regression: old inconsistent counts cannot pass")
+check(!FileAudit(controlChanges: 1).matches, "remaining rsync changes cannot pass")
+check(!audit(Settings(source: Endpoint(path: src.path,available: false),target: Endpoint(path: dst.path))).matches, "unavailable endpoint fails")
+for i in 0..<210 { try put(dst,"extra/\(i)") }
+let many = audit(settings)
+check(many.extra == 211 && many.diagnostics.count == 200 && many.omittedDiagnostics == 11, "diagnostic cap does not truncate counts")
+let log = work.appendingPathComponent("control.log")
+func checkOutput(_ input: String, _ expected: Int) throws {
+    try Data(input.utf8).write(to: log)
+    let n = try readRsyncControl(logURL: log, offset: 0)
+    check(n == expected, "control parser: \(expected) itemized changes")
+}
+try checkOutput("",0)
+try checkOutput(".d..t.... ./\n>f+++++++ new\n*deleting extra\n",3)
+try checkOutput(".d..t...... ./\n>f+++++++++ new\n*deleting   extra\n",3)
+try Data("rsync: unexpected output\n".utf8).write(to: log)
+var rejected = false
+do { _ = try readRsyncControl(logURL: log, offset: 0) } catch { rejected = true }
+check(rejected,"unrecognized control diagnostics fail closed")
+// Exercise the exact parser on real rsync output where available.
+if fm.isExecutableFile(atPath: "/usr/bin/rsync") {
+    try fm.removeItem(at: dst.appendingPathComponent("extra"))
+    let handle = try FileHandle(forWritingTo: log); try handle.truncate(atOffset: 0)
+    let proc = Process(); proc.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
+    proc.arguments = ["-rltx", "--links", "--delete-before", "--delay-updates", "--itemize-changes", "--dry-run", "--exclude=/.Spotlight-V100", "--", src.path + "/", dst.path + "/"]
+    proc.standardOutput = handle; proc.standardError = handle
+    try proc.run(); proc.waitUntilExit(); try handle.close()
+    check(proc.terminationStatus == 0,"real rsync dry run exit status")
+    let actual = try readRsyncControl(logURL: log, offset: 0)
+    check(actual >= 0,"real rsync output accepted by verification parser")
+}
+print("All audit tests passed. Native UUID/mount checks and GUI are not tested by this fixture.")

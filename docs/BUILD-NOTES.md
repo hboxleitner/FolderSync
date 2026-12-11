@@ -1,4 +1,4 @@
-# FolderSync 4.1.6 — macOS
+# FolderSync 4.1.7 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -8,17 +8,17 @@ Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing b
 
 ## Changes / Änderungen
 - No mass-deletion threshold. Destination-only files are deleted during normal mirroring. Existing endpoint identity checks and initial path-change confirmation remain. Local updates only.
-- German and English main interface, menus, common statuses and controls follow the preferred system language. Technical rsync output, some detailed dialogs and dynamic diagnostics remain in their original language.
+- German and English main interface, menus, common statuses and controls use the selected language or preferred system language. Technical rsync output, some detailed dialogs and dynamic diagnostics remain in their original language.
 - Source split into Models, Controller, Views, Localization and main.
-- Large-tree audit uses streaming enumeration and caches device IDs once per pass; no full file inventory stored in RAM. Preview parser processes chunks without repeatedly shifting each line. Performance not benchmarked.
+- Since 4.1.7, paired directory listing replaces the old streaming audit/cache; no full tree inventory is kept in RAM. Preview parser processes chunks without repeatedly shifting each line. Performance not benchmarked.
 - Existing event monitoring, intervals, checksum option, cancellation, countdown, log viewer (10 logs), history (500 entries), configuration export/import and Finder shortcuts retained.
 
 ## Test status
-Swift parser, shell syntax and plist/archive validation only. AppKit/SwiftUI type checking, macOS runtime, DMG creation, and performance benchmarks require macOS. Test add/edit/delete, mass deletion, cancel, disconnected volumes, Unicode names and large directories before real use.
+Swift parser, shell syntax and plist/archive validation; the isolated production FileAudit.swift and control parser have also been compiled and tested on Linux using fixture endpoints. Run `bash Tests/Run-Tests.command` for these tests. AppKit/SwiftUI type checking, native UUID/mount checks, macOS runtime, DMG creation, and performance benchmarks require macOS. Test add/edit/delete, mass deletion, cancel, disconnected volumes, Unicode names and large directories before real use.
 
 ## 4.1 Performance
 - File-event batches use adaptive quiet periods (3/5/8 seconds). Up to 512 reported paths are sampled for regular file size, modification time and inode, then rechecked after 3 seconds if changed. This is a heuristic, not a file-close guarantee; large bursts, unreported paths and manual/periodic runs may not receive individual stability checks. Sustained activity can defer automatic event-triggered sync.
-- Audit caches up to 8192 source relative paths only within the current audit to avoid redundant reverse lookups; no persistent cache or skipped full rsync scan. Concurrent changes can invalidate a scan; subsequent events and periodic runs remain necessary.
+- Historical: the 4.1–4.1.6 audit cached up to 8192 source relative paths only within the current audit to avoid redundant reverse lookups; no persistent cache or skipped full rsync scan. Concurrent changes can invalidate a scan; subsequent events and periodic runs remain necessary.
 - Workspace mount/unmount/wake notifications and retry intervals of 5–60 seconds for missing endpoints; existing one-second identity checks during transfer remain.
 - No broad user-initiated activity assertion during background transfers; optional idle-system-sleep assertion only while rsync runs. macOS controls App Nap. Automatic rsync uses nice +10 in energy saver mode; manual runs use normal priority.
 - Settings now stage options (including login, energy saver, checksum and sleep protection) until Save & sync. The centered action is gray when unchanged and blue for unsaved settings; still clickable in both states. Menu actions retain their immediate behavior.
@@ -54,3 +54,9 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 - Read-only rsync dry-run statistics estimate the count and logical size of regular files to transfer, with the same options as the real run (including checksums). The estimate adds a tree scan and may be slow on NAS; no deletion threshold is applied. A failed estimate run stops the transfer and is logged.
 - Overall progress derives from accumulated per-file rsync progress, capped below 100% until verification. If the estimate is missing or observed transfer exceeds it, no percentage is shown. Concurrent changes may make the estimate inaccurate. Estimated logical transfer rate averages up to six seconds of observed progress; not a measurement of network link speed. Phase text is based on observable rsync output; rsync may not report every phase. Zero-file and unsupported output use text rather than a fake percentage.
 - Cancellation works during the read-only planning and real transfer; the existing read-only post-transfer audit runs to completion. The previous deletion-order option, NAS identity checks, settings, log retention and local installation remain unchanged.
+
+## 4.1.7 — NAS Verification
+- Replaces the old URL-enumerator / direct-path audit and 8192-entry cache with a paired, explicit directory listing. Exact UTF-8 name keys match the actual entries rather than relying on case-insensitive lookup. Counts files, links and directories on both sides; no persistent cache. Metadata is included in totals and shown separately; temporary files remain included. Root exclusions are shared with rsync. Foreign mount directories, unsupported file types, read errors and inconsistent counts prevent a success result.
+- Audit logs counts, up to 200 escaped relative mismatch paths, skipped mount directories, metadata and temporary file counts and any read error. An interrupted or failed audit may have partial counts; no green success indicator. No metadata files are automatically excluded or deleted by this change.
+- Optional additional read-only rsync control, off by default, uses the same transfer rules including checksum if selected. Any reported remaining itemized change or nonzero status prevents success. May take longer on a NAS. The actual copying/deletion options are unchanged.
+- Comparison is not an atomic snapshot. Exact Unicode/case spelling differences may be reported even on case-insensitive volumes. Memory use depends on the largest directory and active traversal depth, not the entire tree. File contents are not read by the inventory audit. Native macOS/SMB testing required.

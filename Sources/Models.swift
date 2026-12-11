@@ -80,78 +80,10 @@ struct Endpoint: Codable {
         return network == nil && other.network == nil && volume == other.volume && inode == other.inode
     }
 }
-struct FileAudit {
-    var source = 0; var target = 0; var missing = 0; var extra = 0; var different = 0
-    var matches: Bool { missing == 0 && extra == 0 && different == 0 }
-}
-struct SyncPreview {
-    var added = 0; var updated = 0; var deleted = 0; var other = 0
-}
-let excludedNames: Set<String> = [".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100", ".VolumeIcon.icns"]
-func walkFiles(_ endpoint: Endpoint, visit: (String, String) throws -> Void) throws {
-    let fm = FileManager.default
-    let root = URL(fileURLWithPath: endpoint.path)
-    let device = try fm.attributesOfItem(atPath: root.path)[.systemNumber] as? NSNumber
-    var failure: Error?
-    guard let entries = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [], errorHandler: { _, error in failure = error; return false }) else { throw CocoaError(.fileReadUnknown) }
-    let prefix = root.path + "/"
-    for case let url as URL in entries {
-        try autoreleasepool {
-            let path = String(url.path.dropFirst(prefix.count))
-            if excludedNames.contains(String(path.split(separator: "/").first ?? "")) { entries.skipDescendants(); return }
-            let a = try fm.attributesOfItem(atPath: url.path)
-            if let device = device, let child = a[.systemNumber] as? NSNumber, child != device { entries.skipDescendants(); return }
-            if let signature = try fileSignature(url.path, attributes: a) { try visit(path, signature) }
-        }
-    }
-    if let failure = failure { throw failure }
-}
-func fileSignature(_ path: String, attributes: [FileAttributeKey: Any]) throws -> String? {
-    let type = attributes[.type] as? FileAttributeType
-    if type == .typeRegular { return "file:" + String((attributes[.size] as? NSNumber)?.uint64Value ?? 0) }
-    if type == .typeSymbolicLink { return "link:" + (try FileManager.default.destinationOfSymbolicLink(atPath: path)) }
-    return nil
-}
-func counterpart(_ root: Endpoint, _ relative: String, device: NSNumber?) throws -> String? {
-    let fm = FileManager.default
-    var path = root.path
-    let components = relative.split(separator: "/")
-    for (i, component) in components.enumerated() {
-        path += "/" + component
-        let a: [FileAttributeKey: Any]
-        do { a = try fm.attributesOfItem(atPath: path) } catch {
-            let e = error as NSError
-            if e.domain == NSCocoaErrorDomain && (e.code == NSFileNoSuchFileError || e.code == NSFileReadNoSuchFileError) { return nil }
-            if e.domain == NSPOSIXErrorDomain && (e.code == Int(ENOENT) || e.code == Int(ENOTDIR)) { return nil }
-            throw error
-        }
-        if let device = device, let child = a[.systemNumber] as? NSNumber, child != device { return nil }
-        if i == components.count - 1 { return try fileSignature(path, attributes: a) }
-        if a[.type] as? FileAttributeType != .typeDirectory { return nil }
-    }
-    return nil
-}
-func audit(_ s: Settings) throws -> FileAudit {
-    var result = FileAudit()
-    let sourceDevice = try FileManager.default.attributesOfItem(atPath: s.source.path)[.systemNumber] as? NSNumber
-    let targetDevice = try FileManager.default.attributesOfItem(atPath: s.target.path)[.systemNumber] as? NSNumber
-    var sourceCache = Set<Data>()
-    let cacheLimit = 8192
-    try walkFiles(s.source) { path, signature in
-        if sourceCache.count < cacheLimit { sourceCache.insert(Data(path.utf8)) }
-        result.source += 1
-        if let other = try counterpart(s.target, path, device: targetDevice) { if other != signature { result.different += 1 } } else { result.missing += 1 }
-    }
-    try walkFiles(s.target) { path, _ in
-        result.target += 1
-        if !sourceCache.contains(Data(path.utf8)) { if try counterpart(s.source, path, device: sourceDevice) == nil { result.extra += 1 } }
-    }
-    return result
-}
 struct Settings: Codable { var source: Endpoint; var target: Endpoint; var interval: Double = 60 }
 
 struct HistoryEntry: Codable, Identifiable {
     var id = UUID(); var logName: String? = nil; var date: Date; var duration: Double; var source: String; var target: String; var result: String; var dry: Bool; var checksum: Bool
 }
-struct PortableConfig: Codable { var version = 1; var source: String; var target: String; var interval: Int; var automatic: Bool; var checksum: Bool; var awake: Bool; var login: Bool; var efficient: Bool? = nil; var deleteFirst: Bool? = nil }
+struct PortableConfig: Codable { var version = 1; var source: String; var target: String; var interval: Int; var automatic: Bool; var checksum: Bool; var awake: Bool; var login: Bool; var efficient: Bool? = nil; var deleteFirst: Bool? = nil; var verifyRsync: Bool? = nil }
 
