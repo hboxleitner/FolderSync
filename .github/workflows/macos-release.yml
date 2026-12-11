@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    # v4.2.4 is initially published by the local import script.
-    if: github.event_name == 'workflow_dispatch' || github.ref_name != 'v4.2.4'
+    # Initial historical tags and v4.2.4 are imported by the local script.
+    if: github.event_name == 'workflow_dispatch' || !contains(fromJSON('["v4.1.6","v4.1.7","v4.1.8","v4.1.9","v4.2.0","v4.2.1","v4.2.2","v4.2.3","v4.2.4"]'), github.ref_name)
     runs-on: macos-15
     permissions:
       contents: write
@@ -28,13 +28,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Validate tagged source
         shell: bash
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           [[ "$(git rev-parse HEAD)" == "$(git rev-parse "$RELEASE_TAG^{commit}")" ]]
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
           [[ "v$version" == "$RELEASE_TAG" ]]
