@@ -1,6 +1,6 @@
 # FolderSync
 
-**Metadata Intelligence Edition · macOS · 4.2.3 (local package)**
+**NAS Metadata Refinement Edition · macOS · 4.2.4 (local package)**
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
@@ -44,8 +44,12 @@ Native bilingual hover help, quiet NAS advisory presentation and a conditional e
 
 Optional read-only analysis of visible AppleDouble files on both saved endpoints, with filesystem/protocol detection, cautious possible-orphan identification, logical sizes and bounded header classification. No deletion, merging or transfer-policy changes. Header inspection does not verify payloads or establish deletion safety. Native macOS build pending.
 
+## 4.2.4 NAS metadata refinement
+
+Narrow custom-icon sidecar advisory and high-contrast hover help. Copy/delete behavior unchanged. Native macOS build and GUI test pending.
+
 ## Repository status
 
-Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.3 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
+Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.4 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
