@@ -147,3 +147,23 @@ do {
     precondition(restored.lastTransfer == first && restored.deferredBytes == 131732288)
     print("PASS: legacy history, warning icons, read-only timestamps and persisted deferred payload")
 } catch { fatalError("History regression: \(error)") }
+
+// Presentation must not downgrade real errors or strict-mode differences.
+var notice = FileAudit(controlChanges: 792)
+notice.controlMetadata = 792
+check(!notice.metadataOnlyNotice, "strict mode is not neutral")
+notice.nasCompatibility = true
+check(notice.metadataOnlyNotice && !notice.matches, "metadata-only notice is distinct from full success")
+notice.metadataDeferred = true
+check(notice.metadataOnlyNotice && !notice.matches, "deferred metadata remains incomplete")
+notice.controlChanges = 793
+check(!notice.metadataOnlyNotice, "blocking differences are not neutral")
+notice.controlChanges = 792
+notice.controlError = "failed"
+check(!notice.metadataOnlyNotice, "control errors are not neutral")
+notice.controlError = nil
+notice.missing = 1
+check(!notice.metadataOnlyNotice, "inventory differences are not neutral")
+notice.missing = 0
+notice.controlChanges = nil
+check(!notice.metadataOnlyNotice, "missing control is not neutral")

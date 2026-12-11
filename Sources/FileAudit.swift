@@ -23,6 +23,9 @@ struct FileAudit {
     var advisoryChanges: Int { controlMetadata + controlFinder + controlDirectoryTimes }
     var blockingChanges: Int { max(0, (controlChanges ?? 0) - (nasCompatibility ? advisoryChanges : 0)) }
     var hasAdvisories: Bool { nasCompatibility && advisoryChanges > 0 }
+    var metadataOnlyNotice: Bool {
+        inventoryMatches && controlError == nil && nasCompatibility && controlChanges != nil && blockingChanges == 0 && (hasAdvisories || metadataDeferred)
+    }
     var matches: Bool {
         inventoryMatches && controlError == nil && blockingChanges == 0 && !hasAdvisories && !metadataDeferred
     }

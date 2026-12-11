@@ -101,14 +101,14 @@ struct SettingsView: View {
                 Divider()
                 Toggle(isOn: $model.draftLogin) { Label(L("Beim Anmelden starten"), systemImage: "power") }.toggleStyle(.switch)
                 Divider()
-                HStack { Label(L("Status"), systemImage: "waveform.path"); Spacer(); Circle().fill(model.statusColor).frame(width: 8, height: 8); Text(L(model.status)).font(.caption).lineLimit(2) }
+                HStack { Label(L("Status"), systemImage: "waveform.path"); Spacer(); Circle().fill(model.statusColor).frame(width: 8, height: 8); Text(L(model.displayStatus)).font(.caption).lineLimit(2) }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack { Text(L("Letzte Synchronisierung")); Spacer(); Text(dateText(model.displayForPair?.lastTransfer)) }
                     HStack { Text(L("Letzte bestätigte Bestandsprüfung")); Spacer(); Text(dateText(model.displayForPair?.lastInventory)) }
                     if model.fastModeActive {
                         HStack { Text(L("Nächster Vollsync")); Spacer(); Text(model.fullSyncDue.map { $0 > Date() ? dateText($0) : L("Beim nächsten Lauf") } ?? L("Beim nächsten Lauf")) }
                         if let bytes = model.displayForPair?.deferredBytes {
-                            HStack { Text(L("Zurückgestelltes Volumen (ca.)")); Spacer(); Text(volumeText(bytes)).foregroundStyle(Color.orange) }
+                            HStack { Text(L("Zurückgestelltes Volumen (ca.)")); Spacer(); Text(volumeText(bytes)).foregroundStyle(.secondary) }
                         }
                     }
                 }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -125,11 +125,22 @@ struct SettingsView: View {
                     if a.error != nil || a.controlError != nil {
                         Text(L("Zählung oder Kontrolllauf unvollständig")).font(.caption2).foregroundStyle(Color.orange)
                     }
-                    if a.metadataDeferred { Text(L("Metadatenübertragung zurückgestellt – kein Schreibzugriff")).font(.caption).foregroundStyle(Color.orange) }
-                    if let total = a.controlChanges {
-                        Text(L("rsync-Kontrolllauf") + ": \(total) " + L("Abweichungen")).font(.caption).foregroundStyle(total == 0 ? Color.green : Color.orange)
-                        if total > 0 {
-                            Text("AppleDouble: \(a.controlMetadata) · Finder: \(a.controlFinder) · " + L("Ordnerzeiten") + ": \(a.controlDirectoryTimes) · " + L("Weitere") + ": \(total - a.advisoryChanges)").font(.caption2).foregroundStyle(.secondary)
+                    if model.metadataNotice {
+                        Label(L("Keine blockierenden rsync-Abweichungen erkannt"), systemImage: "checkmark.circle").font(.caption).foregroundStyle(Color.green)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Image(systemName: "info.circle")
+                            Text(a.metadataDeferred ? L("Metadateneinträge zurückgestellt: ") + String(model.displayForPair?.deferredEntries ?? a.controlMetadata) : L("Metadatenabweichungen: ") + String(a.advisoryChanges))
+                            Spacer(minLength: 4)
+                            Button(L("Details")) { model.openLog() }.buttonStyle(.link)
+                        }.font(.caption).foregroundStyle(.secondary)
+                        .help(L("Metadaten sind nicht vollständig abgeglichen. Details im Protokoll."))
+                    } else {
+                        if a.metadataDeferred { Text(L("Metadatenübertragung zurückgestellt – kein Schreibzugriff")).font(.caption).foregroundStyle(Color.orange) }
+                        if let total = a.controlChanges {
+                            Text(L("rsync-Kontrolllauf") + ": \(total) " + L("Abweichungen")).font(.caption).foregroundStyle(total == 0 && a.controlError == nil ? Color.green : Color.orange)
+                            if total > 0 {
+                                Text("AppleDouble: \(a.controlMetadata) · Finder: \(a.controlFinder) · " + L("Ordnerzeiten") + ": \(a.controlDirectoryTimes) · " + L("Weitere") + ": \(total - a.advisoryChanges)").font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     if !verified {
@@ -162,7 +173,7 @@ struct SettingsView: View {
                 Toggle(isOn: $model.draftNasCompatibility) { Label(L("NAS-Kompatibilitätsmodus"), systemImage: "externaldrive") }.toggleStyle(.switch).disabled(model.busy).help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen."))
                 if model.draftNasCompatibility {
                     Toggle(isOn: $model.draftMetadataFast) { Label(L("Metadaten-Schnelllauf"), systemImage: "bolt.shield") }.toggleStyle(.switch).disabled(model.busy || !model.draftVerifyRsync || model.draftChecksum).help(L("Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich."))
-                    if model.draftMetadataFast { Text(L("Metadaten können bis zum Vollsync veraltet bleiben. Nach Neustart oder spätestens nach 24 Stunden beim nächsten Lauf wird vollständig synchronisiert.")).font(.caption2).foregroundStyle(Color.orange) }
+                    if model.draftMetadataFast { Label(L("Metadaten können bis zum Vollsync veraltet bleiben."), systemImage: "info.circle").font(.caption2).foregroundStyle(.secondary).help(L("Metadaten können bis zum Vollsync veraltet bleiben. Nach Neustart oder spätestens nach 24 Stunden beim nächsten Lauf wird vollständig synchronisiert.")) }
                 }
                 Toggle(isOn: $model.draftChecksum) { Label(L("Dateiinhalte per Prüfsumme vergleichen"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy)
                 Toggle(isOn: $model.draftAwake) { Label(L("Ruhezustand während Sync verhindern"), systemImage: "moon.zzz") }.toggleStyle(.switch).disabled(model.busy)
@@ -294,11 +305,11 @@ struct HistoryView: View {
             if model.history.isEmpty { Text(L("Noch keine abgeschlossenen Läufe.")).foregroundStyle(.secondary); Spacer() }
             else { List(model.history) { e in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack { Image(systemName: e.symbol).foregroundStyle(e.severity == "success" ? Color.green : (e.severity == "warning" ? Color.orange : (e.severity == "neutral" ? Color.gray : Color.red))); Text(L(e.presentation)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
+                    HStack { Image(systemName: e.symbol).foregroundStyle(e.result == "Metadaten-Schnelllauf" ? Color.secondary : (e.severity == "success" ? Color.green : (e.severity == "warning" ? Color.orange : (e.severity == "neutral" ? Color.gray : Color.red)))); Text(L(e.presentation)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
                     Text(e.source + " → " + e.target).font(.caption).lineLimit(2)
                     Text("\(e.dry ? L("Testlauf") : L("Spiegelung")) · \(e.checksum ? L("Prüfsumme") : L("Zeit/Größe")) · \(Int(e.duration)) s").font(.caption2).foregroundStyle(.secondary)
                     if let bytes = e.deferredBytes {
-                        Text(L("Zurückgestelltes Volumen (ca.)") + ": " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) + (e.deferredEntries.map { " · \($0) " + L("Metadateneinträge") } ?? "")).font(.caption2).foregroundStyle(Color.orange)
+                        Text(L("Zurückgestelltes Volumen (ca.)") + ": " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) + (e.deferredEntries.map { " · \($0) " + L("Metadateneinträge") } ?? "")).font(.caption2).foregroundStyle(.secondary)
                     }
                     if let name = e.logName, let url = model.logFiles.first(where: { $0.lastPathComponent == name }) {
                         Button(L("Protokoll anzeigen")) { openEntry(url) }.font(.caption)

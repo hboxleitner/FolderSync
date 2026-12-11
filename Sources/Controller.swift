@@ -15,10 +15,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.1"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
-        a.informativeText = "NAS Status Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
+        a.informativeText = "Status Refinement Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
         a.icon = NSApp.applicationIconImage
         a.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -143,9 +143,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
     var runStarted = Date()
         var progressTimer: Timer?
     var historyURL: URL { fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FolderSync/history.json") }
+    var metadataNotice: Bool {
+        !busy && status.contains("Metadatenabweichungen") && auditResult?.metadataOnlyNotice == true
+    }
+    var displayStatus: String { metadataNotice ? "Dateibestand aktuell · Metadaten offen" : status }
     var statusSymbol: String {
         if checking { return "magnifyingglass.circle" }
         if process != nil { return "arrow.clockwise.circle" }
+        if metadataNotice { return "info.circle" }
         if status.contains("Fehler") || status.contains("Metadatenabweichungen") { return "exclamationmark.circle" }
         if paused { return "pause.circle" }
         if status.contains("Warte") || status.contains("getrennt") { return "externaldrive.badge.exclamationmark" }
@@ -154,7 +159,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         return "arrow.triangle.2.circlepath"
     }
     var statusColor: Color {
-        if process != nil || checking { return .blue }; if status.contains("Warte") || status.contains("getrennt") || status.contains("Metadatenabweichungen") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert", auditResult?.matches == true { return .green }; if paused { return .gray }; return .secondary
+        if process != nil || checking { return .blue }; if metadataNotice { return .secondary }; if status.contains("Warte") || status.contains("getrennt") || status.contains("Metadatenabweichungen") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert", auditResult?.matches == true { return .green }; if paused { return .gray }; return .secondary
     }
     func saveOptions() { UserDefaults.standard.set(checksum, forKey: "checksum"); UserDefaults.standard.set(awake, forKey: "awake") }
     func record(_ entry: HistoryEntry) {
@@ -185,7 +190,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.0", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.1", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -218,11 +223,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         } catch { return nil }
     }
     func updateIcon() {
-        item.button?.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: "FolderSync – " + status); item.button?.image?.isTemplate = true; item.button?.toolTip = hoverSummary()
+        item.button?.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: "FolderSync – " + L(displayStatus)); item.button?.image?.isTemplate = true; item.button?.toolTip = hoverSummary()
     }
 
     func hoverSummary() -> String {
-        var lines = ["FolderSync · " + L(status), L(last)]
+        var lines = ["FolderSync · " + L(displayStatus), L(last)]
         if let s = settings {
             lines.append(L("Quelle: ") + URL(fileURLWithPath: s.source.path).lastPathComponent)
             lines.append(L("Ziel: ") + URL(fileURLWithPath: s.target.path).lastPathComponent)
@@ -356,7 +361,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         func action(_ title: String, _ selector: Selector, enabled: Bool = true) { let x = NSMenuItem(title: L(title), action: selector, keyEquivalent: ""); x.target = self; x.isEnabled = enabled; m.addItem(x) }
         m.autoenablesItems = false
         let header = NSMenuItem(title: "FolderSync", action: nil, keyEquivalent: ""); header.image = NSApp.applicationIconImage.copy() as? NSImage; header.image?.size = NSSize(width: 24, height: 24); m.addItem(header)
-        info(status); info(last)
+        info(displayStatus); info(last)
         if let s = settings { info("Quelle: " + s.source.path); info("Ziel: " + s.target.path); info(L("Intervall") + ": " + String(Int(s.interval)) + " s") }
         m.addItem(.separator())
         action("Jetzt synchronisieren", #selector(manual), enabled: settings != nil && !busy)

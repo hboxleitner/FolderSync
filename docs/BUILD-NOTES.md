@@ -1,4 +1,4 @@
-# FolderSync 4.2.0 — macOS
+# FolderSync 4.2.1 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -76,3 +76,8 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 - Separate timestamps for completed regular synchronization (including advisory-only runs) and confirmed inventory; a deferred run does not update the transfer timestamp. New timestamps start with the first 4.2.0 run and are stored locally for the configured endpoint pair.
 - Next full sync eligibility deadline shown when fast mode is active; actual execution is on the next run after the deadline, or after restart. No extra timer.
 - Estimated deferred payload shown, not measured network savings. Metadata may remain stale. Transfer, deletion and verification logic unchanged.
+
+## 4.2.1 — Status Refinement Edition
+- Advisory-only NAS results use a neutral information indicator and a clearly qualified inventory status; full synchronization success remains distinct.
+- Nonblocking metadata counts and deferred payload are shown discreetly; log details remain available. Strict mode, incomplete inventory, control errors and blocking changes retain their warning/error presentation.
+- Compact metadata fast-pass explanation and neutral fast-pass history icon. Transfer, deletion, verification and scheduling decisions are unchanged.

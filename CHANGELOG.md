@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.1 — Status Refinement Edition
+- Qualified, neutral inventory status for verified NAS advisory-only results; metadata remains explicitly pending, with details in logs.
+- Compact metadata notice and tooltip; neutral fast-pass history icon and menu bar information indicator.
+- Blocking differences, strict-mode deviations and incomplete checks are not downgraded. Transfer and verification decisions unchanged.
+- Swift syntax and Linux regression fixtures passed; native macOS build pending.
+
 ## 4.2.0 — NAS Status Edition
 - Distinct history icons for success, warnings, deferred metadata, cancellation and errors; backward-compatible history decoding.
 - Separate persisted timestamps for completed regular synchronization and confirmed inventory, scoped to the endpoint pair.
