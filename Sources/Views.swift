@@ -11,6 +11,7 @@ struct SettingsHeight: PreferenceKey {
 }
 struct SettingsView: View {
     @ObservedObject var model: App
+    @State private var showIssues = false
     private let accent = Color(red: 0.02, green: 0.48, blue: 0.95)
     private func volumeText(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -62,7 +63,7 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
                     Button { model.cancelSync() } label: {
-                        Label(L("Synchronisierung abbrechen"), systemImage: "stop.circle").fontWeight(.semibold).padding(.horizontal, 6)
+                        Label(L("Synchronisierung abbrechen"), systemImage: "stop.circle").help(L("Bricht den laufenden Vorgang ab. Bereits erfolgte Änderungen bleiben bestehen.")).fontWeight(.semibold).padding(.horizontal, 6)
                     }.buttonStyle(.borderedProminent).tint(Color(red: 0.68, green: 0.29, blue: 0.23)).disabled(model.cancelled)
                     Spacer()
                 }
@@ -84,7 +85,7 @@ struct SettingsView: View {
                         Text("Deutsch").tag("de")
                         Text("English").tag("en")
                     }.labelsHidden().frame(width: 125).help(L("Sprache"))
-                    Button { model.showAbout() } label: { Label(L("Über"), systemImage: "info.circle") }.font(.caption)
+                    Button { model.showAbout() } label: { Label(L("Über"), systemImage: "info.circle").help(L("Zeigt die installierte Version und Informationen zur App.")) }.font(.caption)
                 }
             }
             panel {
@@ -94,63 +95,55 @@ struct SettingsView: View {
             }
             panel {
                 Text(L("Synchronisierung")).font(.headline)
-                Toggle(isOn: $model.draftAuto) { Label(L("Automatisch synchronisieren"), systemImage: "arrow.triangle.2.circlepath") }.toggleStyle(.switch)
-                Toggle(isOn: $model.draftEfficient) { Label(L("Energiesparmodus (flexible Timer)"), systemImage: "leaf") }.toggleStyle(.switch).disabled(model.busy)
+                Toggle(isOn: $model.draftAuto) { Label(L("Automatisch synchronisieren"), systemImage: "arrow.triangle.2.circlepath").help(L("Überwacht die Quelle und prüft sie zusätzlich im gewählten Intervall.")) }.toggleStyle(.switch)
+                Toggle(isOn: $model.draftEfficient) { Label(L("Energiesparmodus (flexible Timer)"), systemImage: "leaf").help(L("Bündelt Hintergrundaktivitäten und reduziert die Systembelastung.")) }.toggleStyle(.switch).disabled(model.busy)
                 Divider()
-                HStack { Label(L("Intervall"), systemImage: "clock"); Spacer(); Picker("", selection: $model.draftInterval) { Text(L("30 Sekunden")).tag(30); Text(L("60 Sekunden")).tag(60); Text(L("5 Minuten")).tag(300); Text(L("15 Minuten")).tag(900); Text(L("1 Stunde")).tag(3600); Text(L("2 Stunden")).tag(7200); Text(L("8 Stunden")).tag(28800) }.labelsHidden().frame(width: 145).disabled(model.busy) }
+                HStack { Label(L("Intervall"), systemImage: "clock").help(L("Zeitabstand zwischen automatischen Prüfungen. Änderungen können auch früher erkannt werden.")); Spacer(); Picker("", selection: $model.draftInterval) { Text(L("30 Sekunden")).tag(30); Text(L("60 Sekunden")).tag(60); Text(L("5 Minuten")).tag(300); Text(L("15 Minuten")).tag(900); Text(L("1 Stunde")).tag(3600); Text(L("2 Stunden")).tag(7200); Text(L("8 Stunden")).tag(28800) }.labelsHidden().frame(width: 145).disabled(model.busy) }
                 Divider()
-                Toggle(isOn: $model.draftLogin) { Label(L("Beim Anmelden starten"), systemImage: "power") }.toggleStyle(.switch)
+                Toggle(isOn: $model.draftLogin) { Label(L("Beim Anmelden starten"), systemImage: "power").help(L("Startet FolderSync bei der macOS-Anmeldung.")) }.toggleStyle(.switch)
                 Divider()
-                HStack { Label(L("Status"), systemImage: "waveform.path"); Spacer(); Circle().fill(model.statusColor).frame(width: 8, height: 8); Text(L(model.displayStatus)).font(.caption).lineLimit(2) }
+                HStack { Label(L("Status"), systemImage: "waveform.path").help(L("Grün: bestätigte Prüfung. Neutral: Hinweise oder Pause. Orange: Wartezustand. Rot: Fehler.")); Spacer(); Circle().fill(model.statusColor).frame(width: 8, height: 8); Text(L(model.displayStatus)).font(.caption).lineLimit(2) }
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack { Text(L("Letzte Synchronisierung")); Spacer(); Text(dateText(model.displayForPair?.lastTransfer)) }
-                    HStack { Text(L("Letzte bestätigte Bestandsprüfung")); Spacer(); Text(dateText(model.displayForPair?.lastInventory)) }
+                    HStack { Text(L("Letzte Synchronisierung")).help(L("Zeitpunkt des letzten abgeschlossenen regulären Übertragungslaufs.")); Spacer(); Text(dateText(model.displayForPair?.lastTransfer)) }
+                    HStack { Text(L("Letzte bestätigte Bestandsprüfung")).help(L("Zeitpunkt der letzten bestätigten Prüfung von Pfaden und Größen; keine Garantie für bytegleiche Inhalte.")); Spacer(); Text(dateText(model.displayForPair?.lastInventory)) }
                     if model.fastModeActive {
-                        HStack { Text(L("Nächster Vollsync")); Spacer(); Text(model.fullSyncDue.map { $0 > Date() ? dateText($0) : L("Beim nächsten Lauf") } ?? L("Beim nächsten Lauf")) }
+                        HStack { Text(L("Nächster Vollsync")).help(L("Ab diesem Zeitpunkt erfolgt beim nächsten Lauf wieder eine reguläre Übertragung.")); Spacer(); Text(model.fullSyncDue.map { $0 > Date() ? dateText($0) : L("Beim nächsten Lauf") } ?? L("Beim nächsten Lauf")) }
                         if let bytes = model.displayForPair?.deferredBytes {
-                            HStack { Text(L("Zurückgestelltes Volumen (ca.)")); Spacer(); Text(volumeText(bytes)).foregroundStyle(.secondary) }
+                            HStack { Text(L("Zurückgestelltes Volumen (ca.)")).help(L("Geschätzte Größe der zurückgestellten Metadaten, nicht gemessener Netzwerkverkehr.")); Spacer(); Text(volumeText(bytes)).foregroundStyle(.secondary) }
                         }
                     }
                 }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                HStack { Label(L("Nächste Intervallprüfung"), systemImage: "timer"); Spacer(); Text(L(model.countdown)).monospacedDigit() }.font(.caption)
+                HStack { Label(L("Nächste Intervallprüfung"), systemImage: "timer").help(L("Zeit bis zur nächsten geplanten automatischen Prüfung.")); Spacer(); Text(L(model.countdown)).monospacedDigit() }.font(.caption)
                 if let a = model.auditResult {
                     Divider()
                     HStack {
-                        VStack { Text(L("Quelle")).foregroundStyle(Color.blue); Text("\(a.source)").font(.title2.bold()).monospacedDigit(); Text("\(a.source - a.sourceMetadata) " + L("Nutzdateien") + " · \(a.sourceMetadata) " + L("Metadaten")).font(.caption2).foregroundStyle(.secondary) }
+                        VStack { Text(L("Quelle")).foregroundStyle(Color.blue); Text("\(a.source)").font(.title2.bold()).monospacedDigit().help(L("Anzahl der bei der Bestandsprüfung erfassten Dateien einschließlich separat gezählter Metadaten.")); Text("\(a.source - a.sourceMetadata) " + L("Nutzdateien") + " · \(a.sourceMetadata) " + L("Metadaten")).font(.caption2).foregroundStyle(.secondary) }
                         Spacer()
-                        VStack { Text(L("Ziel")).foregroundStyle(Color(red: 0.79, green: 0.49, blue: 0.08)); Text("\(a.target)").font(.title2.bold()).monospacedDigit(); Text("\(a.target - a.targetMetadata) " + L("Nutzdateien") + " · \(a.targetMetadata) " + L("Metadaten")).font(.caption2).foregroundStyle(.secondary) }
+                        VStack { Text(L("Ziel")).foregroundStyle(Color(red: 0.79, green: 0.49, blue: 0.08)); Text("\(a.target)").font(.title2.bold()).monospacedDigit().help(L("Anzahl der bei der Bestandsprüfung erfassten Dateien einschließlich separat gezählter Metadaten.")); Text("\(a.target - a.targetMetadata) " + L("Nutzdateien") + " · \(a.targetMetadata) " + L("Metadaten")).font(.caption2).foregroundStyle(.secondary) }
                     }
                     let verified = a.inventoryMatches
-                    Label(verified ? L("Dateipfade und Größen stimmen überein") : L("Prüfung nicht bestätigt – siehe Protokoll"), systemImage: verified ? "checkmark.shield" : "exclamationmark.triangle").font(.caption).foregroundStyle(verified ? Color.green : Color.orange)
-                    if a.error != nil || a.controlError != nil {
-                        Text(L("Zählung oder Kontrolllauf unvollständig")).font(.caption2).foregroundStyle(Color.orange)
-                    }
-                    if model.metadataNotice {
+                    Label(verified ? L("Dateipfade und Größen stimmen überein") : L("Prüfung nicht bestätigt – siehe Protokoll"), systemImage: verified ? "checkmark.shield" : "exclamationmark.triangle").font(.caption).foregroundStyle(verified ? Color.green : Color.red)
+                    if a.metadataOnlyNotice && !model.hasCurrentIssues {
                         Label(L("Keine blockierenden rsync-Abweichungen erkannt"), systemImage: "checkmark.circle").font(.caption).foregroundStyle(Color.green)
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Image(systemName: "info.circle")
-                            Text(a.metadataDeferred ? L("Metadateneinträge zurückgestellt: ") + String(model.displayForPair?.deferredEntries ?? a.controlMetadata) : L("Metadatenabweichungen: ") + String(a.advisoryChanges))
-                            Spacer(minLength: 4)
-                            Button(L("Details")) { model.openLog() }.buttonStyle(.link)
-                        }.font(.caption).foregroundStyle(.secondary)
+                        Button { model.openLog() } label: {
+                            Label(L("Metadatenhinweise im Protokoll"), systemImage: "info.circle")
+                        }.buttonStyle(.link).font(.caption2).foregroundStyle(.secondary)
                         .help(L("Metadaten sind nicht vollständig abgeglichen. Details im Protokoll."))
-                    } else {
-                        if a.metadataDeferred { Text(L("Metadatenübertragung zurückgestellt – kein Schreibzugriff")).font(.caption).foregroundStyle(Color.orange) }
-                        if let total = a.controlChanges {
-                            Text(L("rsync-Kontrolllauf") + ": \(total) " + L("Abweichungen")).font(.caption).foregroundStyle(total == 0 && a.controlError == nil ? Color.green : Color.orange)
-                            if total > 0 {
-                                Text("AppleDouble: \(a.controlMetadata) · Finder: \(a.controlFinder) · " + L("Ordnerzeiten") + ": \(a.controlDirectoryTimes) · " + L("Weitere") + ": \(total - a.advisoryChanges)").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
+                    } else if a.controlChanges == 0 && a.controlError == nil && verified && !model.hasCurrentIssues {
+                        Label(L("Keine blockierenden rsync-Abweichungen erkannt"), systemImage: "checkmark.circle").font(.caption).foregroundStyle(Color.green)
                     }
-                    if !verified {
-                        Text(L("Fehlend: ") + String(a.missing) + L(" · Zusätzlich: ") + String(a.extra) + L(" · Abweichend: ") + String(a.different)).font(.caption2).foregroundStyle(.secondary)
-                    }
+                }
+                if model.hasCurrentIssues {
+                    Button { showIssues = true } label: {
+                        Label(L("Fehler anzeigen"), systemImage: "exclamationmark.triangle.fill")
+                    }.buttonStyle(.bordered).foregroundStyle(Color.red)
+                    .help(L("Zeigt blockierende Abweichungen und fehlgeschlagene Prüfungen."))
+                    
                 }
                 HStack {
                     Spacer()
                     Button { model.apply(run: true) } label: {
-                        Label(L("Jetzt synchronisieren"), systemImage: "arrow.triangle.2.circlepath")
+                        Label(L("Jetzt synchronisieren"), systemImage: "arrow.triangle.2.circlepath").help(L("Speichert die Einstellungen und startet einen manuellen Lauf."))
                             .fontWeight(.semibold)
                             .padding(.horizontal, 6)
                     }
@@ -167,27 +160,27 @@ struct SettingsView: View {
             }
             panel {
                 Text(L("Sicherheit")).font(.headline)
-                Label(L("Nur Quelle → Ziel spiegeln"), systemImage: "shield.checkered")
-                Toggle(isOn: $model.draftDeleteFirst) { Label(L("Überflüssige Zieldateien zuerst löschen"), systemImage: "trash") }.toggleStyle(.switch).disabled(model.busy).help(L("Spart Platz vor dem Kopieren. Bei Abbruch können bereits Dateien gelöscht sein."))
-                Toggle(isOn: $model.draftVerifyRsync) { Label(L("Zusätzlicher rsync-Kontrolllauf"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy).help(L("Rein lesender Kontrolllauf nach der Übertragung. Kann länger dauern."))
-                Toggle(isOn: $model.draftNasCompatibility) { Label(L("NAS-Kompatibilitätsmodus"), systemImage: "externaldrive") }.toggleStyle(.switch).disabled(model.busy).help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen."))
+                Label(L("Nur Quelle → Ziel spiegeln"), systemImage: "shield.checkered").help(L("Die Quelle bleibt unverändert. Zusätzliche Dateien im Ziel werden gelöscht."))
+                Toggle(isOn: $model.draftDeleteFirst) { Label(L("Überflüssige Zieldateien zuerst löschen"), systemImage: "trash").help(L("Spart Platz vor dem Kopieren. Bei Abbruch können bereits Dateien gelöscht sein.")) }.toggleStyle(.switch).disabled(model.busy).help(L("Spart Platz vor dem Kopieren. Bei Abbruch können bereits Dateien gelöscht sein."))
+                Toggle(isOn: $model.draftVerifyRsync) { Label(L("Zusätzlicher rsync-Kontrolllauf"), systemImage: "checkmark.shield").help(L("Rein lesender Kontrolllauf nach der Übertragung. Kann länger dauern.")) }.toggleStyle(.switch).disabled(model.busy).help(L("Rein lesender Kontrolllauf nach der Übertragung. Kann länger dauern."))
+                Toggle(isOn: $model.draftNasCompatibility) { Label(L("NAS-Kompatibilitätsmodus"), systemImage: "externaldrive").help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen.")) }.toggleStyle(.switch).disabled(model.busy).help(L("Metadatenwarnungen bei NAS getrennt bewerten; keine Dateien ausschließen."))
                 if model.draftNasCompatibility {
-                    Toggle(isOn: $model.draftMetadataFast) { Label(L("Metadaten-Schnelllauf"), systemImage: "bolt.shield") }.toggleStyle(.switch).disabled(model.busy || !model.draftVerifyRsync || model.draftChecksum).help(L("Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich."))
+                    Toggle(isOn: $model.draftMetadataFast) { Label(L("Metadaten-Schnelllauf"), systemImage: "bolt.shield").help(L("Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich.")) }.toggleStyle(.switch).disabled(model.busy || !model.draftVerifyRsync || model.draftChecksum).help(L("Nur bei ausschließlich bekannten AppleDouble-Abweichungen: Übertragung bis zum nächsten Vollsync zurückstellen. Metadaten können veraltet bleiben. Kontrolllauf erforderlich."))
                     if model.draftMetadataFast { Label(L("Metadaten können bis zum Vollsync veraltet bleiben."), systemImage: "info.circle").font(.caption2).foregroundStyle(.secondary).help(L("Metadaten können bis zum Vollsync veraltet bleiben. Nach Neustart oder spätestens nach 24 Stunden beim nächsten Lauf wird vollständig synchronisiert.")) }
                 }
-                Toggle(isOn: $model.draftChecksum) { Label(L("Dateiinhalte per Prüfsumme vergleichen"), systemImage: "checkmark.shield") }.toggleStyle(.switch).disabled(model.busy)
-                Toggle(isOn: $model.draftAwake) { Label(L("Ruhezustand während Sync verhindern"), systemImage: "moon.zzz") }.toggleStyle(.switch).disabled(model.busy)
+                Toggle(isOn: $model.draftChecksum) { Label(L("Dateiinhalte per Prüfsumme vergleichen"), systemImage: "checkmark.shield").help(L("Vergleicht Dateiinhalte per Prüfsumme statt nur Zeit und Größe. Benötigt mehr Zeit.")) }.toggleStyle(.switch).disabled(model.busy)
+                Toggle(isOn: $model.draftAwake) { Label(L("Ruhezustand während Sync verhindern"), systemImage: "moon.zzz").help(L("Verhindert den automatischen Systemruhezustand während der Übertragung.")) }.toggleStyle(.switch).disabled(model.busy)
                 Label(L("Löschungen werden auch im Ziel übernommen."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.orange).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
             HStack {
-                Button { model.exportConfig() } label: { Label("Export", systemImage: "square.and.arrow.up") }
-                Button { model.importConfig() } label: { Label("Import", systemImage: "square.and.arrow.down") }.disabled(model.busy)
+                Button { model.exportConfig() } label: { Label("Export", systemImage: "square.and.arrow.up") }.help(L("Speichert die aktuelle Konfiguration als Datei."))
+                Button { model.importConfig() } label: { Label("Import", systemImage: "square.and.arrow.down") }.disabled(model.busy).help(L("Lädt eine gespeicherte Konfiguration."))
                 Spacer()
-                Button { model.openLog() } label: { Label(L("Protokolle"), systemImage: "clock.arrow.circlepath") }
+                Button { model.openLog() } label: { Label(L("Protokolle"), systemImage: "clock.arrow.circlepath").help(L("Öffnet den Verlauf und die vollständigen technischen Protokolle.")) }
             }.font(.caption)
             HStack {
                 Spacer()
-                Button { model.apply(run: true) } label: { Label(L("Speichern & synchronisieren"), systemImage: "arrow.triangle.2.circlepath").fontWeight(.semibold) }.buttonStyle(.borderedProminent).tint(model.hasChanges ? accent : Color.gray)
+                Button { model.apply(run: true) } label: { Label(L("Speichern & synchronisieren"), systemImage: "arrow.triangle.2.circlepath").help(L("Speichert die Einstellungen und startet einen manuellen Lauf.")).fontWeight(.semibold) }.buttonStyle(.borderedProminent).tint(model.hasChanges ? accent : Color.gray)
                 Spacer()
             }.frame(maxWidth: .infinity).controlSize(.regular).disabled(model.busy)
         }.padding(18).padding(.top, 12).frame(width: 580).fixedSize(horizontal: false, vertical: true)
@@ -195,6 +188,7 @@ struct SettingsView: View {
         .onPreferenceChange(SettingsHeight.self) { height in
             DispatchQueue.main.async { if let w = model.window, height > 0, abs(w.contentRect(forFrameRect: w.frame).height - height) > 1 { let top = w.frame.maxY; w.setContentSize(NSSize(width: 580, height: height)); w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: top)) } }
         }
+        .sheet(isPresented: $showIssues) { IssueView(model: model, close: { showIssues = false }) }
         .onAppear { model.windowClock(true) }.onDisappear { model.windowClock(false) }
         .background {
             ZStack { Rectangle().fill(.regularMaterial); LinearGradient(colors: [Color.blue.opacity(0.10), Color.orange.opacity(0.10), Color.clear], startPoint: .topTrailing, endPoint: .bottomLeading) }
@@ -209,7 +203,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 3) { Text(title).fontWeight(.semibold); Text(path.isEmpty ? L("Nicht ausgewählt") : path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path) }
             Spacer()
             Button { model.openEndpoint(path) } label: { Image(systemName: "folder") }.help(L("Im Finder öffnen")).disabled(path.isEmpty)
-            Button(L("Auswählen …")) { model.pick(source) }.disabled(model.busy)
+            Button(L("Auswählen …")) { model.pick(source) }.disabled(model.busy).help(L(source ? "Wählt den Originalordner." : "Wählt den Zielordner der Spiegelung."))
         }
     }
 }
@@ -222,7 +216,7 @@ struct ActivityView: View {
         VStack(spacing: 8) {
             Picker(L("Ansicht"), selection: $tab) {
                 Text(L("Verlauf")).tag(0)
-                Text(L("Protokolle")).tag(1)
+                Text(L("Protokolle")).help(L("Öffnet den Verlauf und die vollständigen technischen Protokolle.")).tag(1)
             }.pickerStyle(.segmented).padding(.horizontal, 16).padding(.top, 12)
             if tab == 0 {
                 HistoryView(model: model, openEntry: { url in selected = url; tab = 1 })
@@ -305,7 +299,7 @@ struct HistoryView: View {
             if model.history.isEmpty { Text(L("Noch keine abgeschlossenen Läufe.")).foregroundStyle(.secondary); Spacer() }
             else { List(model.history) { e in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack { Image(systemName: e.symbol).foregroundStyle(e.result == "Metadaten-Schnelllauf" ? Color.secondary : (e.severity == "success" ? Color.green : (e.severity == "warning" ? Color.orange : (e.severity == "neutral" ? Color.gray : Color.red)))); Text(L(e.presentation)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
+                    HStack { Image(systemName: e.result == "Metadatenwarnungen" ? "info.circle" : e.symbol).foregroundStyle(e.result == "Metadaten-Schnelllauf" || e.result == "Metadatenwarnungen" ? Color.secondary : (e.severity == "success" ? Color.green : (e.severity == "warning" ? Color.orange : (e.severity == "neutral" ? Color.gray : Color.red)))); Text(L(e.result == "Metadatenwarnungen" ? "Synchronisiert · Metadaten offen" : e.presentation)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
                     Text(e.source + " → " + e.target).font(.caption).lineLimit(2)
                     Text("\(e.dry ? L("Testlauf") : L("Spiegelung")) · \(e.checksum ? L("Prüfsumme") : L("Zeit/Größe")) · \(Int(e.duration)) s").font(.caption2).foregroundStyle(.secondary)
                     if let bytes = e.deferredBytes {
@@ -318,5 +312,41 @@ struct HistoryView: View {
             } }
 
         }.padding(20).background(.regularMaterial)
+    }
+}
+
+
+struct IssueView: View {
+    @ObservedObject var model: App
+    var close: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(L("Fehlerübersicht"), systemImage: "exclamationmark.triangle.fill").font(.title2.bold()).foregroundStyle(Color.red)
+            Text(L(model.displayStatus)).font(.headline)
+            if let a = model.auditResult {
+                HStack {
+                    Text(L("Fehlend: ") + String(a.missing)); Spacer()
+                    Text(L("Zusätzlich") + ": \(a.extra)"); Spacer()
+                    Text(L("Abweichend") + ": \(a.different)")
+                }.font(.subheadline.monospacedDigit())
+                if let _ = a.controlChanges { Text(L("Blockierende rsync-Abweichungen") + ": \(a.blockingChanges)").font(.subheadline) }
+                if let error = a.error { Text(L("Bestandsprüfung") + ": " + error).textSelection(.enabled) }
+                if let error = a.controlError { Text(L("rsync-Kontrolllauf") + ": " + error).textSelection(.enabled) }
+                if !a.inventoryMatches { Text(L("Dateien Quelle / Ziel") + ": \(a.source) / \(a.target) · " + L("Verzeichnisse") + ": \(a.sourceDirectories) / \(a.targetDirectories)").font(.caption) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array((a.diagnostics + a.controlDiagnostics).enumerated()), id: \.offset) { entry in
+                            Text(entry.element).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(minHeight: 100, maxHeight: 240)
+                if a.omittedDiagnostics + a.omittedControlDiagnostics > 0 { Text(L("Weitere Diagnosen im Protokoll") + ": \(a.omittedDiagnostics + a.omittedControlDiagnostics)").font(.caption) }
+            } else { Text(L("Keine Bestandsprüfung verfügbar. Ursache und rsync-Ausgabe stehen im Protokoll, sofern eines erstellt wurde.")).foregroundStyle(.secondary) }
+            HStack {
+                Button(L("Protokolle")) { close(); model.openLog() }
+                Spacer()
+                Button(L("Schließen"), action: close).keyboardShortcut(.defaultAction)
+            }
+        }.padding(20).frame(width: 520)
     }
 }

@@ -1,6 +1,6 @@
 # FolderSync
 
-**macOS · v4.2.1**
+**macOS · v4.2.2**
 
 [Original build notes](docs/BUILD-NOTES.md) · [Changelog](CHANGELOG.md)
 

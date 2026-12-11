@@ -16,6 +16,8 @@ struct FileAudit {
     var nasCompatibility = false
     var metadataDeferred = false
     var controlError: String? = nil
+    var controlDiagnostics: [String] = []
+    var omittedControlDiagnostics = 0
     var error: String? = nil
     var inventoryMatches: Bool {
         error == nil && source == target && sourceDirectories == targetDirectories && missing == 0 && extra == 0 && different == 0
@@ -158,6 +160,14 @@ func audit(_ s: Settings) -> FileAudit {
 struct ControlDetail {
     var total = 0, metadata = 0, finder = 0, directoryTimes = 0
     var strictExistingMetadata = 0
+    var ordinaryLines: [String] = [], advisoryLines: [String] = []
+    mutating func recordLine(_ line: String, advisory: Bool) {
+        if advisory { if advisoryLines.count < 200 { advisoryLines.append(line) } }
+        else if ordinaryLines.count < 200 { ordinaryLines.append(line) }
+    }
+    func blockingLines(nasCompatibility: Bool) -> [String] {
+        Array((ordinaryLines + (nasCompatibility ? [] : advisoryLines)).prefix(200))
+    }
     func canDeferMetadata(estimatedFiles: Int64) -> Bool {
         total > 0 && total == strictExistingMetadata && Int64(total) == estimatedFiles
     }
@@ -178,7 +188,9 @@ func readRsyncDetail(logURL: URL, offset: UInt64, allowStats: Bool = false) thro
             changes.total += 1
             let path = line.dropFirst(10).drop(while: { $0 == " " })
             // Finder housekeeping only; never downgrade deletion of AppleDouble or data.
-            if path.split(separator: "/").last == ".DS_Store", !path.hasSuffix("/") { changes.finder += 1 }
+            let advisory = path.split(separator: "/").last == ".DS_Store" && !path.hasSuffix("/")
+            if advisory { changes.finder += 1 }
+            changes.recordLine(line, advisory: advisory)
             return
         }
         let chars = Array(line.utf8)
@@ -189,6 +201,7 @@ func readRsyncDetail(logURL: URL, offset: UInt64, allowStats: Bool = false) thro
             let code = Array(chars.prefix(codeLength))
             let path = String(decoding: chars.dropFirst(codeLength + 1), as: UTF8.self)
             let name = path.split(separator: "/").last ?? ""
+            let previousAdvisories = changes.metadata + changes.finder + changes.directoryTimes
             // Only existing regular file size/time changes, not new files, links,
             // deletions, checksums or unknown flags. Keep the raw log for diagnosis.
             if code[0] == 62 && code[1] == 102 && code[2] == 46 &&
@@ -209,6 +222,7 @@ func readRsyncDetail(logURL: URL, offset: UInt64, allowStats: Bool = false) thro
             } else if code[0] == 46 && code[1] == 100 && code[2] == 46 && code[3] == 46 && code[4] == 116 && code.dropFirst(5).allSatisfy({ $0 == 46 }) {
                 changes.directoryTimes += 1
             }
+            changes.recordLine(line, advisory: changes.metadata + changes.finder + changes.directoryTimes > previousAdvisories)
             return
         }
         if allowStats, line.range(of: #"^(Number of files|Number of regular files transferred|Number of files transferred|Number of created files|Number of deleted files|Total file size|Total transferred file size|Literal data|Unmatched data|Matched data|File list size|File list generation time|File list transfer time|Total sent|Total received|Total bytes sent|Total bytes received): [0-9][0-9,.]*( B| bytes| seconds)?( \([a-z0-9, :]+\))?$"#, options: .regularExpression) != nil { return }

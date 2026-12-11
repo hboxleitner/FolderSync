@@ -167,3 +167,9 @@ check(!notice.metadataOnlyNotice, "inventory differences are not neutral")
 notice.missing = 0
 notice.controlChanges = nil
 check(!notice.metadataOnlyNotice, "missing control is not neutral")
+
+let mixedDisplay = try planDetail(">f.st.... folder/._existing\n>f.st.... photo.jpg\n*deleting extra.jpg\n")
+check(mixedDisplay.blockingLines(nasCompatibility: true) == [">f.st.... photo.jpg", "*deleting extra.jpg"], "error list excludes only classified NAS advisories")
+check(mixedDisplay.blockingLines(nasCompatibility: false).count == 3, "strict mode error list retains metadata")
+let capped = try planDetail((0..<250).map { ">f.st.... photo\($0).jpg\n" }.joined())
+check(capped.total == 250 && capped.blockingLines(nasCompatibility: true).count == 200, "error list bounded without changing total")

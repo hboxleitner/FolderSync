@@ -15,10 +15,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.1"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.2"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
-        a.informativeText = "Status Refinement Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
+        a.informativeText = "Usability Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
         a.icon = NSApp.applicationIconImage
         a.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -144,13 +144,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         var progressTimer: Timer?
     var historyURL: URL { fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FolderSync/history.json") }
     var metadataNotice: Bool {
-        !busy && status.contains("Metadatenabweichungen") && auditResult?.metadataOnlyNotice == true
+        !busy && !status.contains("Fehler") && auditResult?.metadataOnlyNotice == true && status.contains("Metadatenabweichungen")
     }
-    var displayStatus: String { metadataNotice ? "Dateibestand aktuell · Metadaten offen" : status }
+    var hasCurrentIssues: Bool {
+        guard !busy else { return false }
+        if status.contains("Fehler") || status.contains("unterbrochen") { return true }
+        guard let a = auditResult else { return false }
+        return !a.inventoryMatches || a.controlError != nil || a.blockingChanges > 0 || (a.metadataDeferred && !a.metadataOnlyNotice)
+    }
+    var displayStatus: String { hasCurrentIssues && !status.contains("Fehler") ? "Fehler / Sync unvollständig – siehe Protokoll" : (metadataNotice ? "Dateibestand aktuell · Metadaten offen" : status) }
     var statusSymbol: String {
         if checking { return "magnifyingglass.circle" }
         if process != nil { return "arrow.clockwise.circle" }
-        if metadataNotice { return "info.circle" }
+        if hasCurrentIssues { return "exclamationmark.circle" }; if metadataNotice { return "info.circle" }
         if status.contains("Fehler") || status.contains("Metadatenabweichungen") { return "exclamationmark.circle" }
         if paused { return "pause.circle" }
         if status.contains("Warte") || status.contains("getrennt") { return "externaldrive.badge.exclamationmark" }
@@ -159,7 +165,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         return "arrow.triangle.2.circlepath"
     }
     var statusColor: Color {
-        if process != nil || checking { return .blue }; if metadataNotice { return .secondary }; if status.contains("Warte") || status.contains("getrennt") || status.contains("Metadatenabweichungen") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert", auditResult?.matches == true { return .green }; if paused { return .gray }; return .secondary
+        if process != nil || checking { return .blue }; if hasCurrentIssues { return .red }; if metadataNotice { return .secondary }; if status.contains("Warte") || status.contains("getrennt") || status.contains("Metadatenabweichungen") { return .orange }; if status.contains("Fehler") || status.contains("unterbrochen") { return .red }; if status == "Synchronisiert", auditResult?.matches == true { return .green }; if paused { return .gray }; return .secondary
     }
     func saveOptions() { UserDefaults.standard.set(checksum, forKey: "checksum"); UserDefaults.standard.set(awake, forKey: "awake") }
     func record(_ entry: HistoryEntry) {
@@ -190,7 +196,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.1", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.2", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -531,6 +537,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                             }
                             let detail = try readRsyncDetail(logURL: runLog, offset: offset)
                             a.controlChanges = detail.total; a.controlMetadata = detail.metadata; a.controlFinder = detail.finder; a.controlDirectoryTimes = detail.directoryTimes; a.nasCompatibility = usedNasCompatibility
+                            a.controlDiagnostics = detail.blockingLines(nasCompatibility: usedNasCompatibility); a.omittedControlDiagnostics = max(0, a.blockingChanges - a.controlDiagnostics.count)
                         } catch { a.controlError = error.localizedDescription }
                         checked = a
                     }
