@@ -43,7 +43,7 @@ private final class HelpAnchor: NSView {
         }
     }
     private func showHelp() {
-        guard let window, window.isKeyWindow, !message.isEmpty,
+        guard let window, window.isVisible, window.isKeyWindow, !message.isEmpty,
               bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return }
         let anchor = window.convertToScreen(convert(bounds, to: nil))
         guard let screen = window.screen ?? NSScreen.main else { return }

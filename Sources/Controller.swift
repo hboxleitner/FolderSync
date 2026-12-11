@@ -15,7 +15,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.5"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.6"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
         a.informativeText = "macOS Compatibility Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
@@ -196,7 +196,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.5", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.6", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -391,7 +391,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
     }
     func overlap(_ a: String, _ b: String) -> Bool { a == b || a.hasPrefix(b == "/" ? "/" : b + "/") || b.hasPrefix(a == "/" ? "/" : a + "/") }
     @objc func setup() {
-        if let w = window, w.isVisible { if w.isMiniaturized { w.deminiaturize(nil) }; windowClock(true); w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
+        if let w = window { if w.isMiniaturized { w.deminiaturize(nil) }; windowClock(true); w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         draftSource = settings?.source.path ?? ""
         draftTarget = settings?.target.path ?? ""
         draftInterval = Int(settings?.interval ?? 60)
@@ -403,6 +403,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         w.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: SettingsView(model: self).fixedSize(horizontal: false, vertical: true)); w.contentView = host; w.setContentSize(host.fittingSize)
         window = w; w.center(); w.makeKeyAndOrderFront(nil); windowClock(true); NSApp.activate(ignoringOtherApps: true)
+    }
+    // Hide only the settings window; preserve drafts, process and sync timers.
+    func minimizeToMenuBar() {
+        guard let w = window, w.attachedSheet == nil else { return }
+        w.orderOut(nil)
+        windowClock(false)
     }
     func windowWillClose(_ notification: Notification) { if let w = notification.object as? NSWindow, w === window { windowClock(false); window = nil }; if let w = notification.object as? NSWindow, w === logWindow { logWindow = nil } }
     func windowDidMiniaturize(_ notification: Notification) { if let w = notification.object as? NSWindow, w === window { windowClock(false) } }

@@ -1,6 +1,8 @@
 import Foundation
 
 private let english: [String: String] = [
+    "In Menüleiste minimieren": "Minimize to menu bar",
+    "Blendet dieses Fenster aus. Synchronisierung und Überwachung laufen weiter. Über das Menüleistensymbol erneut öffnen.": "Hides this window. Synchronization and monitoring continue. Reopen using the menu bar icon.",
     "Metadatenanalyse": "Metadata analysis",
     "Rein lesend · keine automatische Bereinigung": "Read-only · no automatic cleanup",
     "Nicht erkannt": "Not detected",

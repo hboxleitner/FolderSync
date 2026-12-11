@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.2.6 — Menu Bar Edition
+- Hide settings window without stopping synchronization; preserve unsaved settings.
+
 ## 4.2.5 — macOS Compatibility & Timer Edition
 - Platform-aware inventory fixtures; POSIX read-only metadata enumeration.
 - Independent periodic countdown and reset after successful synchronization.

@@ -189,6 +189,16 @@ struct SettingsView: View {
                 Button { model.apply(run: true) } label: { Label(L("Speichern & synchronisieren"), systemImage: "arrow.triangle.2.circlepath").contrastHelp(L("Speichert die Einstellungen und startet einen manuellen Lauf.")).fontWeight(.semibold) }.buttonStyle(.borderedProminent).tint(model.hasChanges ? accent : Color.gray)
                 Spacer()
             }.frame(maxWidth: .infinity).controlSize(.regular).disabled(model.busy)
+            HStack {
+                Spacer()
+                Button { model.minimizeToMenuBar() } label: {
+                    Label(L("In Menüleiste minimieren"), systemImage: "rectangle.compress.vertical")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 6)
+                }.buttonStyle(.bordered)
+                    .contrastHelp(L("Blendet dieses Fenster aus. Synchronisierung und Überwachung laufen weiter. Über das Menüleistensymbol erneut öffnen."))
+                Spacer()
+            }.frame(maxWidth: .infinity).controlSize(.regular)
         }.padding(18).padding(.top, 12).frame(width: 580).fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { proxy in Color.clear.preference(key: SettingsHeight.self, value: proxy.size.height) })
         .onPreferenceChange(SettingsHeight.self) { height in

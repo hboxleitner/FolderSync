@@ -1,4 +1,4 @@
-# FolderSync 4.2.5 — macOS
+# FolderSync 4.2.6 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -102,3 +102,9 @@ The optional Metadata Analysis sheet reads the saved source and destination on d
 - Native macOS tests and DMG build must pass before publishing.
 
 - Periodic countdown displays only the periodic timer, not the event debounce. Successful real runs (including verified NAS advisories and fast passes) reset the interval from completion. Saving settings or resuming restarts the schedule; dry runs and failures do not reset it. Wake retains the existing endpoint recheck behavior. Timer tolerance can delay execution slightly, and file stability, busy state or unavailable endpoints can defer a run.
+
+## 4.2.6 — Menu Bar Edition
+
+- Bilingual bottom button hides only the settings window using AppKit `orderOut`. It remains enabled during synchronization. The menu bar Settings action reopens the existing window, preserving unsaved drafts.
+- The window-only display refresh timer stops while hidden and resumes on reopening; synchronization, monitoring, and periodic scheduling are unchanged. Existing close/minimize behavior and other windows are unchanged.
+- High-contrast hover help explains the action. Native macOS GUI testing remains required.
