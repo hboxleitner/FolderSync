@@ -14,6 +14,6 @@ Destination-only files may be deleted. Keep a separate versioned backup.
 
 ## GUI / Oberfläche
 
-![FolderSync 4.2.3 — anonymized actual screenshot](docs/Screenshot-4.2.3.png)
+![FolderSync 4.2.7 — anonymized actual screenshot](docs/Screenshot-4.2.7.png)
 
-Screenshot of version 4.2.3. Current 4.2.7 screenshot pending. Version 4.2.7 includes corrected interval countdown, hide-to-menu-bar and compiler compatibility.
+Screenshot of version 4.2.7 (paths anonymized). Version 4.2.7 includes corrected interval countdown, hide-to-menu-bar and compiler compatibility.
