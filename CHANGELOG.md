@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.4 — NAS Metadata Refinement Edition (source import pending)
+- Exact escaped custom-folder-icon sidecar deletion (`._Icon\#015`) classified as NAS advisory only, with successful inventory and control required for neutral status. Other AppleDouble deletions remain blocking; strict mode unchanged.
+- Icon deletions never qualify for fast-mode deferral; rsync arguments and transfer/delete behavior unchanged.
+- High-contrast hover help using a non-interactive AppKit child panel, opaque dark background, white text and blue outline.
+- Linux regression fixtures, Swift parser, shell syntax and ZIP integrity passed; native macOS compilation and hover behavior pending.
+
 ## 4.2.3 — Metadata Intelligence Edition (source import pending)
 - On-demand read-only metadata analysis of saved source and destination, with filesystem/protocol detection and specific advice.
 - Visible AppleDouble counts and logical sizes, exact-name matches, possible orphans and uncertain matches; bounded header inspection for resource fork, Finder and other nonempty entries.
