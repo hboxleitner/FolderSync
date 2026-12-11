@@ -187,9 +187,16 @@ func readRsyncDetail(logURL: URL, offset: UInt64, allowStats: Bool = false) thro
         if line.hasPrefix("*deleting ") {
             changes.total += 1
             let path = line.dropFirst(10).drop(while: { $0 == " " })
-            // Finder housekeeping only; never downgrade deletion of AppleDouble or data.
-            let advisory = path.split(separator: "/").last == ".DS_Store" && !path.hasSuffix("/")
-            if advisory { changes.finder += 1 }
+            // Exact escaped custom-folder-icon sidecar only. No ordinary
+            // AppleDouble deletions are relaxed, and no path is opened here.
+            let name = path.split(separator: "/").last ?? ""
+            let iconSidecar = name == #"._Icon\#015"# && !path.hasSuffix("/")
+            let finderHousekeeping = name == ".DS_Store" && !path.hasSuffix("/")
+            let advisory = iconSidecar || finderHousekeeping
+            if iconSidecar { changes.metadata += 1 }
+            if finderHousekeeping { changes.finder += 1 }
+            // Deliberately do not increment strictExistingMetadata: a deletion
+            // must still force a normal transfer, even in fast mode.
             changes.recordLine(line, advisory: advisory)
             return
         }

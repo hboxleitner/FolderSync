@@ -205,3 +205,18 @@ check(original == afterMeta && fm.fileExists(atPath:meta.appendingPathComponent(
 check(scanMetadata(root:meta.path,cancelled:{true}).cancelled,"metadata scan cancellation")
 check(scanMetadata(root:meta.appendingPathComponent("missing").path).incomplete,"unavailable metadata root reported")
 check(AppleDoubleHeader.parse(Data(validMeta.prefix(26)),size:UInt64(validMeta.count)).kind == .malformed,"truncated descriptor table rejected")
+
+// 4.2.4: narrowly scoped custom-icon sidecar deletion, not a fast-pass candidate.
+let iconDeletion = try planDetail(#"*deleting Bilder/._Icon\#015"# + "\n")
+check(iconDeletion.total == 1 && iconDeletion.metadata == 1 && iconDeletion.strictExistingMetadata == 0, "exact custom icon sidecar deletion is advisory")
+check(iconDeletion.blockingLines(nasCompatibility: true).isEmpty && iconDeletion.blockingLines(nasCompatibility: false).count == 1, "icon advisory only in NAS mode")
+check(!iconDeletion.canDeferMetadata(estimatedFiles: 1), "icon deletion never permits fast pass")
+for path in ["._Icon", #"._Icon\#015.jpg"#, #"Icon\#015"#, #"._Icon\#015/"#, "._photo.jpg"] {
+    let result = try planDetail("*deleting Bilder/" + path + "\n")
+    check(result.metadata == 0 && result.blockingLines(nasCompatibility: true).count == 1, "other deletions remain blocking: \(path)")
+}
+var iconAudit = FileAudit(controlChanges: 1)
+iconAudit.controlMetadata = 1; iconAudit.nasCompatibility = true
+check(iconAudit.metadataOnlyNotice && !iconAudit.matches, "icon-only advisory is neutral, not full success")
+iconAudit.extra = 1
+check(!iconAudit.metadataOnlyNotice && !iconAudit.matches, "inventory mismatch still fails")

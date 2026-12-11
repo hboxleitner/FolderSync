@@ -131,7 +131,7 @@ struct MetadataAnalysisView: View {
             }
             Text(L("Momentaufnahme der sichtbaren Begleitdateien. Die Analyse ändert keine Dateiinhalte und prüft nicht die Gleichheit von Quelle und Ziel.")).font(.caption).foregroundStyle(.secondary)
             Picker("",selection: $tab) { Text(L("Quelle")).tag(0); Text(L("Ziel")).tag(1) }.pickerStyle(.segmented).labelsHidden()
-            Text(tab == 0 ? settings.source.path : settings.target.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(tab == 0 ? settings.source.path : settings.target.path)
+            Text(tab == 0 ? settings.source.path : settings.target.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).contrastHelp(tab == 0 ? settings.source.path : settings.target.path)
             if running {
                 VStack(spacing: 10) { ProgressView(); Text(L("Metadaten werden gelesen …")).font(.subheadline); Text(L("Bei langsamen Freigaben kann der Abbruch verzögert sein.")).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let side = tab == 0 ? source : target {
