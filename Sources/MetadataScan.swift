@@ -75,6 +75,37 @@ struct MetadataReport {
     var incomplete: Bool { cancelled || errors > 0 || unreadable > 0 }
     mutating func note(_ text: String) { errors += 1; if diagnostics.count < 100 { diagnostics.append(text) } }
 }
+// Foundation's macOS directory enumeration can omit AppleDouble entries.
+// Read the actual directory entries for the separate metadata analysis only.
+// Fail rather than silently dropping invalid UTF-8 names or readdir errors.
+private func metadataDirectoryNames(_ path: String, device: UInt64) throws -> [String] {
+    func posixError(_ code: Int32) -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: path])
+    }
+    let fd = path.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) }
+    guard fd >= 0 else { throw posixError(errno) }
+    var st = stat()
+    if fstat(fd, &st) != 0 { let code = errno; _ = close(fd); throw posixError(code) }
+    guard (st.st_mode & S_IFMT) == S_IFDIR, UInt64(truncatingIfNeeded: st.st_dev) == device else {
+        _ = close(fd); throw posixError(EXDEV)
+    }
+    guard let dir = fdopendir(fd) else { let code = errno; _ = close(fd); throw posixError(code) }
+    defer { _ = closedir(dir) } // fdopendir owns fd on success.
+    var names = [String]()
+    while true {
+        errno = 0
+        guard let entry = readdir(dir) else {
+            let code = errno
+            if code != 0 { throw posixError(code) }
+            return names
+        }
+        var nameBuffer = entry.pointee.d_name
+        guard let name = withUnsafeBytes(of: &nameBuffer, { raw in
+            String(bytes: raw.prefix(while: { $0 != 0 }), encoding: .utf8)
+        }) else { throw posixError(EILSEQ) }
+        if name != "." && name != ".." { names.append(name) }
+    }
+}
 func scanMetadata(root: String, cancelled: () -> Bool = { false }) -> MetadataReport {
     var result = MetadataReport()
     let fm = FileManager.default
@@ -88,7 +119,7 @@ func scanMetadata(root: String, cancelled: () -> Bool = { false }) -> MetadataRe
             do {
                 let attrs = try info(folder)
                 guard attrs[.type] as? FileAttributeType == .typeDirectory, (attrs[.systemNumber] as? NSNumber)?.uint64Value == device else { result.note(folder); continue }
-                let names = try fm.contentsOfDirectory(atPath: folder)
+                let names = try metadataDirectoryNames(folder, device: device)
                 let exact = Set(names.map { Data($0.utf8) })
                 for name in names {
                     if cancelled() { result.cancelled = true; return result }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.5 — macOS Compatibility & Timer Edition
+- Platform-aware inventory fixtures; POSIX read-only metadata enumeration.
+- Independent periodic countdown and reset after successful synchronization.
+
 ## 4.2.4 — NAS Metadata Refinement Edition
 - Exact escaped custom-folder-icon sidecar deletion (`._Icon\#015`) classified as NAS advisory only, with successful inventory and control required for neutral status. Other AppleDouble deletions remain blocking; strict mode unchanged.
 - Icon deletions never qualify for fast-mode deferral; rsync arguments and transfer/delete behavior unchanged.

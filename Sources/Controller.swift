@@ -15,10 +15,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.4"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.5"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
-        a.informativeText = "NAS Metadata Refinement Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
+        a.informativeText = "macOS Compatibility Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
         a.icon = NSApp.applicationIconImage
         a.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -97,7 +97,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                 guard let self = self, !self.paused, let s = self.settings else { return }
                 if !s.source.valid() || !s.target.valid() {
                     self.stopWatch(); self.clearBurst(); if let p = self.process, p.isRunning { p.terminate() }; self.status = "Warte auf ursprüngliche Laufwerke / Ordner"; self.rebuild(); self.scheduleReconnect()
-                } else if name == NSWorkspace.didWakeNotification || self.reconnectTimer != nil { self.retryEndpoints() }
+                } else if name == NSWorkspace.didWakeNotification || self.reconnectTimer != nil { self.retryEndpoints() }; self.updateCountdown()
             })
         }
     }
@@ -196,7 +196,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.4", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.5", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -292,9 +292,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         if paused { countdown = "Pausiert" }
         else if busy { countdown = "Läuft …" }
         else if let t = timer, t.isValid {
-            let next = min(t.fireDate, debounce?.isValid == true ? debounce!.fireDate : t.fireDate)
-            let seconds = max(0, Int(ceil(next.timeIntervalSinceNow)))
-            countdown = String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+            countdown = IntervalClock.countdown(deadline: t.fireDate, now: Date())
         } else { countdown = "–" }
     }
     func openEndpoint(_ path: String) {
@@ -448,12 +446,28 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
     func stopWatch() { if let st = stream { FSEventStreamStop(st); FSEventStreamInvalidate(st); FSEventStreamRelease(st); stream = nil } }
     func configureWatch() {
         timer?.invalidate(); clearBurst(); stopWatch(); reconnectTimer?.invalidate(); reconnectTimer = nil; reconnectDelay = 5
-        guard let s = settings, !paused else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: s.interval, repeats: true) { [weak self] _ in self?.periodicSync() }
-        timer?.tolerance = efficient ? min(5, s.interval * 0.1) : 0
+        guard let s = settings, !paused else { updateCountdown(); return }
+        resetIntervalClock()
         if s.source.valid(), s.target.valid() { startWatch() } else { scheduleReconnect() }
     }
-    func periodicSync() { if debounce?.isValid == true { return }; sync() }
+    // Separate periodic schedule from event batching and reconnect timers.
+    func resetIntervalClock(at date: Date = Date()) {
+        timer?.invalidate(); timer = nil
+        guard !paused, !stopping, let s = settings else { updateCountdown(); return }
+        let t = Timer(fire: IntervalClock.deadline(after: date, interval: s.interval), interval: s.interval, repeats: true) { [weak self] _ in self?.periodicSync() }
+        t.tolerance = efficient ? min(5, s.interval * 0.1) : 0
+        timer = t
+        RunLoop.main.add(t, forMode: .common)
+        updateCountdown()
+    }
+    func periodicSync() {
+        guard !paused, !stopping else { return }
+        if busy { pending = true; return }
+        // A pending file-event stability check will perform the sync itself.
+        if debounce?.isValid == true { return }
+        if editing { changed(); return }
+        sync(); updateCountdown()
+    }
     func startWatch() {
         guard stream == nil, let s = settings, s.source.network == nil, s.source.valid(), !paused else { return }
         var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
@@ -577,6 +591,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                         }
                         let outcome = ok ? "Erfolgreich" : (wasCancelled ? "Abgebrochen" : (warning ? (skippedTransfer ? "Metadaten-Schnelllauf" : "Metadatenwarnungen") : "Fehler / unvollständig"))
                         self.record(HistoryEntry(logName: self.currentLog?.lastPathComponent, date: self.runStarted, duration: completedAt.timeIntervalSince(self.runStarted), source: s.source.path, target: s.target.path, result: outcome, dry: dry, checksum: usedChecksum, deferredBytes: deferredBytes, deferredEntries: deferredEntries, inventoryVerified: dry ? nil : inventoryVerified, completedAt: completedAt))
+                        if !dry && (ok || warning) { self.resetIntervalClock(at: completedAt) }
                         self.rebuild(); self.updateCountdown()
                         if dry && !self.stopping { if let p = summary { self.alert("Testlauf (keine Änderungen)\nNeu: \(p.added) · Aktualisiert: \(p.updated) · Löschungen: \(p.deleted) · Weitere: \(p.other)") } else { self.alert("Testlauf fehlgeschlagen – siehe Protokolle.") } }
                         if self.stopping { NSApp.reply(toApplicationShouldTerminate: true); return }
@@ -638,7 +653,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
 
         } catch { status = "Fehler: " + error.localizedDescription; rebuild() }
     }
-    @objc func togglePause() { paused.toggle(); draftAuto = !paused; UserDefaults.standard.set(paused, forKey: "paused"); pending = false; if paused { timer?.invalidate(); clearBurst(); reconnectTimer?.invalidate(); reconnectTimer = nil; stopWatch(); status = "Pausiert (laufender Sync wird beendet)"; if process == nil { status = "Pausiert" } } else { configureWatch(); sync() }; rebuild() }
+    @objc func togglePause() { paused.toggle(); draftAuto = !paused; UserDefaults.standard.set(paused, forKey: "paused"); pending = false; if paused { timer?.invalidate(); clearBurst(); reconnectTimer?.invalidate(); reconnectTimer = nil; stopWatch(); status = "Pausiert (laufender Sync wird beendet)"; if process == nil { status = "Pausiert" } } else { configureWatch(); sync() }; rebuild(); updateCountdown() }
     @objc func toggleLogin() { do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }; if SMAppService.mainApp.status == .requiresApproval { alert("Bitte in Systemeinstellungen → Allgemein → Anmeldeobjekte erlauben.") } } catch { alert(error.localizedDescription) }; rebuild() }
     @objc func openLog() {
         refreshLogs()

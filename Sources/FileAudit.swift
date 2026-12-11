@@ -71,6 +71,8 @@ func audit(_ s: Settings) -> FileAudit {
         let sourceDevice = try device(s.source.path), targetDevice = try device(s.target.path)
         // Cache only entries of directories currently being compared, not the entire tree.
         // Listing by path avoids URL enumerator/package and URL path conversion differences.
+        // This is the Foundation-visible inventory; macOS may hide AppleDouble entries.
+        // The separate raw metadata analysis and optional rsync control cover those entries.
         func list(_ folder: String?, _ relative: String, _ side: AuditSide, _ rootDevice: NSNumber) throws -> [Data: AuditEntry] {
             guard let folder = folder else { return [:] }
             let folderAttributes = try fm.attributesOfItem(atPath: folder)

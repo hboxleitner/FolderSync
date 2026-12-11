@@ -1,4 +1,4 @@
-# FolderSync 4.2.4 — macOS
+# FolderSync 4.2.5 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -94,3 +94,11 @@ The optional Metadata Analysis sheet reads the saved source and destination on d
 - Icon deletions never qualify for fast-mode deferral. No changes to rsync arguments or actual copy/delete operations.
 - Hover help uses a high-contrast, opaque, non-interactive AppKit panel with white text, dark background, border and delay. Existing native tooltip accessibility remains available via the accessibility hint.
 - Native macOS compilation and hover behavior require a Mac test.
+
+## 4.2.5 — macOS Compatibility Edition
+
+- Inventory tests account for Foundation's documented platform-specific AppleDouble visibility while still requiring exact ordinary file and metadata counts. The production inventory behavior and all rsync arguments are unchanged.
+- Read-only metadata analysis uses POSIX directory enumeration to include visible filesystem AppleDouble entries, with error reporting and device/no-follow checks. It cannot prove deletion safety or metadata equality.
+- Native macOS tests and DMG build must pass before publishing.
+
+- Periodic countdown displays only the periodic timer, not the event debounce. Successful real runs (including verified NAS advisories and fast passes) reset the interval from completion. Saving settings or resuming restarts the schedule; dry runs and failures do not reset it. Wake retains the existing endpoint recheck behavior. Timer tolerance can delay execution slightly, and file stability, busy state or unavailable endpoints can defer a run.

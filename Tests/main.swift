@@ -15,7 +15,10 @@ func put(_ root: URL, _ path: String, _ text: String = "abcd") throws {
     try Data(text.utf8).write(to: file)
 }
 func check(_ expression: @autoclosure () -> Bool, _ label: String) {
-    guard expression() else { fatalError("FAIL: " + label) }
+    guard expression() else {
+        FileHandle.standardError.write(Data(("FAIL: " + label + "\n").utf8))
+        exit(1)
+    }
     print("PASS: " + label)
 }
 for root in [src,dst] {
@@ -31,11 +34,27 @@ for root in [src,dst] {
 try put(src,".Spotlight-V100/index","different")
 let equal = audit(settings)
 check(equal.matches, "matching nested tree, hidden files, package contents, empty folder, symlink and excluded root")
-check(equal.source == 7 && equal.target == 7 && equal.sourceMetadata == 2 && equal.targetMetadata == 2 && equal.sourceTemporary == 1, "same file and metadata counts; temporary file included")
+// Inventory intentionally retains the production Foundation view. Darwin may
+// omit ._ entries (Apple documentation for contentsOfDirectory(atPath:)).
+// Assert every other fixture is present and allow only this specific difference.
+let sourceNames = Set(try fm.contentsOfDirectory(atPath: src.appendingPathComponent("pictures").path))
+let targetNames = Set(try fm.contentsOfDirectory(atPath: dst.appendingPathComponent("pictures").path))
+let requiredNames: Set<String> = ["a.jpg", ".DS_Store", ".~tmp~"]
+let withSidecar = requiredNames.union(["._a.jpg"])
+FileHandle.standardError.write(Data("INFO: Foundation fixture source=\(sourceNames.sorted()), target=\(targetNames.sorted()); audit=\(equal.logSummary)\n".utf8))
+check(sourceNames == targetNames && (sourceNames == requiredNames || sourceNames == withSidecar), "Foundation listing: only AppleDouble visibility may differ by platform")
+let visibleSidecar = sourceNames.contains("._a.jpg") ? 1 : 0
+#if !os(macOS)
+check(visibleSidecar == 1, "Linux fixture exposes AppleDouble sidecar")
+#endif
+let expectedFiles = 6 + visibleSidecar
+let expectedMetadata = 1 + visibleSidecar
+print("INFO: Foundation AppleDouble visible=\(visibleSidecar); files=\(equal.source)/\(equal.target); metadata=\(equal.sourceMetadata)/\(equal.targetMetadata); temporary=\(equal.sourceTemporary)/\(equal.targetTemporary)")
+check(equal.source == expectedFiles && equal.target == expectedFiles && equal.sourceMetadata == expectedMetadata && equal.targetMetadata == expectedMetadata && equal.sourceTemporary == 1 && equal.targetTemporary == 1, "same file and metadata counts; temporary file included")
 check(equal.sourceExcluded == 1 && equal.targetExcluded == 0, "excluded root entries counted separately")
 try put(dst, "extra.txt")
 let extra = audit(settings)
-check(!extra.matches && extra.extra == 1 && extra.target == 8, "extra file detected and counted")
+check(!extra.matches && extra.extra == 1 && extra.target == expectedFiles + 1, "extra file detected and counted")
 try fm.removeItem(at: dst.appendingPathComponent("extra.txt"))
 try fm.removeItem(at: dst.appendingPathComponent("pictures/a.jpg"))
 try put(dst,"pictures/b.jpg")
@@ -194,6 +213,9 @@ try appleDouble([]).write(to: meta.appendingPathComponent("._emptyEntries"))
 try put(meta,".DS_Store","finder")
 try put(meta,".Spotlight-V100/._ignored","x")
 try fm.createSymbolicLink(atPath: meta.appendingPathComponent("._link").path,withDestinationPath: "._photo.jpg")
+check(AppleDoubleHeader.parse(validMeta, size: UInt64(validMeta.count)).kind == .recognized, "direct valid AppleDouble header")
+check(AppleDoubleHeader.parse(corruptMeta, size: UInt64(corruptMeta.count)).kind == .malformed, "direct invalid AppleDouble header")
+check(AppleDoubleHeader.parse(Data(), size: 0).kind == .emptyFile, "direct empty AppleDouble header")
 let original = try Data(contentsOf: meta.appendingPathComponent("._photo.jpg"))
 let m = scanMetadata(root:meta.path)
 check(m.count == 5 && m.paired == 1 && m.orphan == 4 && m.uncertain == 0,"metadata matching and possible orphan detection")
@@ -220,3 +242,12 @@ iconAudit.controlMetadata = 1; iconAudit.nasCompatibility = true
 check(iconAudit.metadataOnlyNotice && !iconAudit.matches, "icon-only advisory is neutral, not full success")
 iconAudit.extra = 1
 check(!iconAudit.metadataOnlyNotice && !iconAudit.matches, "inventory mismatch still fails")
+
+// Independent periodic deadline, not the event debounce timer.
+let clockStart = Date(timeIntervalSince1970: 100000)
+let intervalDeadline = IntervalClock.deadline(after: clockStart, interval: 7200)
+check(IntervalClock.countdown(deadline: intervalDeadline, now: clockStart) == "02:00:00", "two-hour interval starts at two hours")
+check(IntervalClock.countdown(deadline: intervalDeadline, now: clockStart.addingTimeInterval(672)) == "01:48:48", "countdown matches reported screenshot")
+check(IntervalClock.countdown(deadline: intervalDeadline, now: clockStart.addingTimeInterval(9000)) == "00:00:00", "overdue deadline after wake clamps to zero")
+check(IntervalClock.countdown(deadline: IntervalClock.deadline(after: clockStart, interval: 300), now: clockStart) == "00:05:00", "saved interval change takes effect")
+check(IntervalClock.deadline(after: clockStart.addingTimeInterval(100), interval: 7200) == intervalDeadline.addingTimeInterval(100), "successful run resets periodic deadline")
