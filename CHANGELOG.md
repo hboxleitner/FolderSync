@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.7 — NAS Verification Edition (source import pending)
+- Paired directory enumeration with identical counting rules and exact UTF-8 filename matching.
+- Require consistent file, link and directory counts; detect missing/extra entries, empty directories, different sizes and symlink targets.
+- Count metadata and temporary entries separately without changing rsync copy/delete rules.
+- Fail verification on unreadable directories, unsupported entries, unexpected mount boundaries or remaining changes.
+- Optional read-only rsync post-check using the existing checksum preference; off by default.
+- Regression fixtures pass on Linux; native macOS build and NAS validation remain outstanding.
+
 ## 4.1.6 — Performance Edition
 - Green estimated overall progress instead of animated per-file bar.
 - Centered terracotta cancellation button; current filename as text.
@@ -26,4 +34,4 @@
 ## 4.0.1
 - Local Edition; removed mass-deletion threshold and in-app GitHub integration.
 
-Historical notes based on the 4.1.6 distribution README. Version tag will be created after the full source import.
+Version tags will be created after the corresponding full source imports.
