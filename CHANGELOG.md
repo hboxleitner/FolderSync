@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.9 — NAS Efficiency Edition (source import pending)
+- Optional metadata fast pass, disabled by default, requiring NAS compatibility, read-only verification and checksum disabled.
+- After a verified full transfer in the current app session, defer a subsequent transfer only if the read-only plan reports exclusively existing AppleDouble size/time changes with matching transfer counts. A fresh inventory and rsync control still run; status remains a warning.
+- New files, deletion, ordinary file changes, unknown output and count mismatches retain the normal transfer path. First run after restart and the next run after 24 hours require a full transfer.
+- No new file exclusions. Metadata may remain stale until a full run; underlying SMB representation not fixed.
+- Linux parser and inventory fixtures passed; macOS compilation and QNAP performance testing remain pending.
+
 ## 4.1.8 — NAS Compatibility Edition (source import pending)
 - Separate inventory and read-only rsync verification results.
 - Optional network-share compatibility mode classifies AppleDouble size/time changes, Finder housekeeping and directory timestamps as visible warnings, not full success.
