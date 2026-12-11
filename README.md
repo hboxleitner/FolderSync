@@ -1,6 +1,6 @@
 # FolderSync
 
-**NAS Efficiency Edition · macOS · 4.1.9 (local package)**
+**NAS Status Edition · macOS · 4.2.0 (local package)**
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
@@ -28,8 +28,12 @@ The new local package uses paired directory enumeration, consistent source/desti
 
 Optional read-only deferral of existing AppleDouble-only transfers after a full run, requiring NAS compatibility and rsync verification, with checksum disabled. The status remains a warning; metadata may remain stale until a full run. No new exclusions. First run after restart and the next run after 24 hours require a full transfer. Native macOS/QNAP testing is pending.
 
+## 4.2.0 status and history
+
+Separate synchronization and inventory timestamps, warning-aware history icons, next full-sync eligibility and estimated deferred payload. Existing transfer behavior is unchanged. Linux regression tests passed; native macOS testing pending.
+
 ## Repository status
 
-Private development repository. The 4.1.6 GUI preview and updated documentation are present. Full source snapshots and original binary icons through 4.1.9 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
+Private development repository. The 4.1.6 GUI preview and updated documentation are present. Full source snapshots and original binary icons through 4.2.0 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
