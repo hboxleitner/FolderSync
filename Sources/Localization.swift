@@ -1,6 +1,14 @@
 import Foundation
 
 private let english: [String: String] = [
+    "Letzte Synchronisierung": "Last synchronization",
+    "Letzte bestätigte Bestandsprüfung": "Last verified inventory",
+    "Nächster Vollsync": "Next full sync",
+    "Beim nächsten Lauf": "On next run",
+    "Zurückgestelltes Volumen (ca.)": "Deferred data (est.)",
+    "Metadateneinträge": "metadata entries",
+    "Synchronisiert mit Metadatenwarnungen": "Synchronized with metadata warnings",
+    "Testlauf erfolgreich": "Dry run successful",
     "Metadaten-Schnelllauf": "Metadata fast pass",
     "Metadatenabweichungen – Übertragung zurückgestellt": "Metadata differences – transfer deferred",
     "Metadatenübertragung zurückgestellt – kein Schreibzugriff": "Metadata transfer deferred – read-only run",

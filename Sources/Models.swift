@@ -82,8 +82,5 @@ struct Endpoint: Codable {
 }
 struct Settings: Codable { var source: Endpoint; var target: Endpoint; var interval: Double = 60 }
 
-struct HistoryEntry: Codable, Identifiable {
-    var id = UUID(); var logName: String? = nil; var date: Date; var duration: Double; var source: String; var target: String; var result: String; var dry: Bool; var checksum: Bool
-}
 struct PortableConfig: Codable { var version = 1; var source: String; var target: String; var interval: Int; var automatic: Bool; var checksum: Bool; var awake: Bool; var login: Bool; var efficient: Bool? = nil; var deleteFirst: Bool? = nil; var verifyRsync: Bool? = nil; var nasCompatibility: Bool? = nil; var metadataFast: Bool? = nil }
 

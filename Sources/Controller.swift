@@ -15,10 +15,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         }
     }
     @objc func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.9"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.0"
         let a = NSAlert()
         a.messageText = "FolderSync " + version
-        a.informativeText = "NAS Efficiency Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
+        a.informativeText = "NAS Status Edition · macOS\n\n" + L("Dateien automatisch von der Quelle zum Ziel spiegeln. FolderSync läuft lokal in der Menüleiste, unterstützt NAS-Freigaben und prüft den Dateibestand nach der Synchronisierung. Löschungen werden im Ziel übernommen.")
         a.icon = NSApp.applicationIconImage
         a.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)
@@ -34,8 +34,31 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
     @Published var metadataFast = UserDefaults.standard.bool(forKey: "metadataFast")
     @Published var draftMetadataFast = false
     // Session-local: restart or endpoint/option change forces a full transfer.
-    private var lastFullMetadataSync: Date?
+    @Published private var lastFullMetadataSync: Date?
     private var lastFullMetadataKey: Data?
+    @Published private var runDisplay: RunDisplay?
+    private func endpointKey(_ s: Settings) -> Data? {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(Settings(source: s.source, target: s.target, interval: 0))
+    }
+    var displayForPair: RunDisplay? {
+        guard let s = settings, let key = endpointKey(s), runDisplay?.endpointKey == key,
+              draftSource == s.source.path, draftTarget == s.target.path else { return nil }
+        return runDisplay
+    }
+    var fullSyncDue: Date? {
+        guard let s = settings, let key = endpointKey(s), lastFullMetadataKey == key,
+              draftSource == s.source.path, draftTarget == s.target.path else { return nil }
+        return lastFullMetadataSync?.addingTimeInterval(86400)
+    }
+    var fastModeActive: Bool {
+        guard let s = settings else { return false }
+        return metadataFast && verifyRsync && nasCompatibility && !checksum && (s.source.network != nil || s.target.network != nil)
+    }
+    private func saveRunDisplay(_ value: RunDisplay) {
+        runDisplay = value
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: "runDisplay420") }
+    }
     @Published var draftChecksum = false
     @Published var draftAwake = true
     @Published var draftEfficient = true
@@ -162,7 +185,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         let script = folder.appendingPathComponent("Installieren.command")
-        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.1.9", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
+        guard fm.fileExists(atPath: script.path), fm.fileExists(atPath: folder.appendingPathComponent("Sources/main.swift").path), let plist = NSDictionary(contentsOf: folder.appendingPathComponent("Info.plist")), plist["CFBundleIdentifier"] as? String == "local.foldersync.mac", let v = plist["CFBundleShortVersionString"] as? String, v.compare(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.2.0", options: .numeric) == .orderedDescending else { alert("Kein neueres FolderSync-Paket erkannt."); return }
         let confirm = NSAlert(); confirm.messageText = "Version \(v) öffnen?"; confirm.informativeText = "Nur Pakete aus vertrauenswürdiger Quelle verwenden. Das Installationsskript führt lokalen Code aus. FolderSync wird beendet."; confirm.addButton(withTitle: L("Abbrechen")); confirm.addButton(withTitle: L("Installer öffnen")); guard confirm.runModal() == .alertSecondButtonReturn else { return }
         if NSWorkspace.shared.open(script) { quit() } else { alert("Installer konnte nicht geöffnet werden.") }
     }
@@ -323,6 +346,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
         if let data = try? Data(contentsOf: historyURL), let entries = try? JSONDecoder().decode([HistoryEntry].self, from: data) { history = entries }
         paused = UserDefaults.standard.bool(forKey: "paused")
         last = UserDefaults.standard.string(forKey: "last") ?? last
+        if let data = UserDefaults.standard.data(forKey: "runDisplay420") { runDisplay = try? JSONDecoder().decode(RunDisplay.self, from: data) }
         observeWorkspace(); migrateLogs(); rebuild(); configureWatch(); if settings != nil && !paused { sync() } else if settings == nil { setup() }
     }
     func rebuild() {
@@ -456,6 +480,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
             let metadataKey = try encoder.encode(Settings(source: s.source, target: s.target, interval: 0))
             let fastEligible = !dry && metadataFast && usedNasCompatibility && usedVerifyRsync && !usedChecksum && lastFullMetadataKey == metadataKey && lastFullMetadataSync.map { Date().timeIntervalSince($0) >= 0 && Date().timeIntervalSince($0) < 86400 } == true
             var deferredMetadata = false
+            var deferredPlan: TransferPlan?
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
             var args = ["-rltx", "--links", (deleteFirst ? "--delete-before" : "--delete-after"), "--delay-updates", "--itemize-changes", "--progress", "--stats"]
             if usedChecksum { args.append("--checksum") }
@@ -473,6 +498,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                 try? handle.close(); guard let self = self else { return }; let wasPlanning = self.planning; self.readProgress(); self.planning = false; self.progressTimer?.invalidate(); self.progressTimer = nil; if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }; self.process = nil; self.safetyTimer?.invalidate(); self.safetyTimer = nil
                 let wasCancelled = self.cancelled
                 let skippedTransfer = deferredMetadata
+                let skippedPlan = deferredPlan
                 let processOK = !wasPlanning && done.terminationReason == .exit && done.terminationStatus == 0 && s.source.valid() && s.target.valid() && !wasCancelled && !self.stopping
                 
                 self.checking = true; self.status = "Dateibestand wird geprüft …"; self.rebuild()
@@ -522,7 +548,23 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                         else if processOK, s.source.valid(), s.target.valid(), let a = checked, a.inventoryMatches, a.controlError == nil, a.blockingChanges == 0, a.hasAdvisories || a.metadataDeferred { self.status = a.metadataDeferred ? "Metadatenabweichungen – Übertragung zurückgestellt" : "Metadatenabweichungen – siehe Protokoll" }
                         else { self.status = "Fehler / Sync unvollständig – siehe Protokoll" }
                         if let h = try? FileHandle(forWritingTo: self.logURL) { h.seekToEndOfFile(); h.write(Data("\nErgebnis: \(self.status), rsync-Code: \(done.terminationStatus) (\(skippedTransfer ? "read-only plan; no transfer" : "transfer/test")), Prüfung: \(checked?.logSummary ?? "not available")\n".utf8)); try? h.close() }
-                        self.record(HistoryEntry(logName: self.currentLog?.lastPathComponent, date: self.runStarted, duration: Date().timeIntervalSince(self.runStarted), source: s.source.path, target: s.target.path, result: ok ? "Erfolgreich" : (wasCancelled ? "Abgebrochen" : (self.status.contains("Metadatenabweichungen") ? "Metadatenabweichungen" : "Fehler / unvollständig")), dry: dry, checksum: usedChecksum))
+                        let completedAt = Date()
+                        let warning = self.status.contains("Metadatenabweichungen")
+                        let inventoryVerified = processOK && !dry && checked?.inventoryMatches == true
+                        let transferCompleted = !dry && !skippedTransfer && (ok || warning)
+                        let deferredBytes = skippedTransfer ? skippedPlan?.bytes : nil
+                        let deferredEntries = skippedTransfer ? skippedPlan.flatMap { Int(exactly: $0.files) } : nil
+                        if !dry {
+                            var display = self.runDisplay.flatMap { $0.endpointKey == metadataKey ? $0 : nil } ?? RunDisplay(endpointKey: metadataKey)
+                            display.record(at: completedAt, transfer: transferCompleted, inventory: inventoryVerified, deferredBytes: deferredBytes, deferredEntries: deferredEntries)
+                            self.saveRunDisplay(display)
+                            if transferCompleted {
+                                self.last = "Letzter Sync: " + DateFormatter.localizedString(from: completedAt, dateStyle: .short, timeStyle: .medium)
+                                UserDefaults.standard.set(self.last, forKey: "last")
+                            }
+                        }
+                        let outcome = ok ? "Erfolgreich" : (wasCancelled ? "Abgebrochen" : (warning ? (skippedTransfer ? "Metadaten-Schnelllauf" : "Metadatenwarnungen") : "Fehler / unvollständig"))
+                        self.record(HistoryEntry(logName: self.currentLog?.lastPathComponent, date: self.runStarted, duration: completedAt.timeIntervalSince(self.runStarted), source: s.source.path, target: s.target.path, result: outcome, dry: dry, checksum: usedChecksum, deferredBytes: deferredBytes, deferredEntries: deferredEntries, inventoryVerified: dry ? nil : inventoryVerified, completedAt: completedAt))
                         self.rebuild(); self.updateCountdown()
                         if dry && !self.stopping { if let p = summary { self.alert("Testlauf (keine Änderungen)\nNeu: \(p.added) · Aktualisiert: \(p.updated) · Löschungen: \(p.deleted) · Weitere: \(p.other)") } else { self.alert("Testlauf fehlgeschlagen – siehe Protokolle.") } }
                         if self.stopping { NSApp.reply(toApplicationShouldTerminate: true); return }
@@ -557,6 +599,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableOb
                         // No writing rsync is launched. The independent audit and a fresh
                         // read-only control still run; never report complete success.
                         deferredMetadata = true
+                        deferredPlan = estimate
                         handle.seekToEndOfFile(); handle.write(Data("\n--- Metadata-only transfer deferred (read-only fast mode) ---\n".utf8))
                         self.logOffset = handle.offsetInFile; self.progressBuffer = ""
                         self.planning = false

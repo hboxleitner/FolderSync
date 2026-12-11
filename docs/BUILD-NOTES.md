@@ -1,4 +1,4 @@
-# FolderSync 4.1.9 — macOS
+# FolderSync 4.2.0 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -70,3 +70,9 @@ Fix NAS build: use a small C inline bridge for statfs to avoid Swift name ambigu
 - The ordinary dry-run estimate is itemized when eligible. Only a strictly parsed list of existing AppleDouble size/time differences, with an exact match to the estimated transfer count, permits deferral. No writing rsync is launched in that case. An independent inventory and fresh read-only control still run; the result remains a warning, not full success. Other changes, deletions, new files, unknown output and incompatible rsync output fall back to normal transfer.
 - No exclusions or copy/delete flag changes. Metadata can remain stale until a full sync; disable the switch to force a full sync now. After restart or expiry of 24 hours a full run is required. This is a conservative opt-in mitigation, not a fix of the underlying SMB/AppleDouble representation or a byte-level verification.
 - Native macOS/QNAP testing required.
+
+## 4.2.0 — NAS Status Edition
+- Distinct history icons for success, warnings, deferred metadata, cancellation and errors; old history remains readable without guessing whether old warning entries were deferred.
+- Separate timestamps for completed regular synchronization (including advisory-only runs) and confirmed inventory; a deferred run does not update the transfer timestamp. New timestamps start with the first 4.2.0 run and are stored locally for the configured endpoint pair.
+- Next full sync eligibility deadline shown when fast mode is active; actual execution is on the next run after the deadline, or after restart. No extra timer.
+- Estimated deferred payload shown, not measured network savings. Metadata may remain stale. Transfer, deletion and verification logic unchanged.

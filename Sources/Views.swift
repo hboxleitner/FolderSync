@@ -15,6 +15,10 @@ struct SettingsView: View {
     private func volumeText(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
+    private func dateText(_ date: Date?) -> String {
+        guard let date = date else { return "–" }
+        return DateFormatter.localizedString(from: date, dateStyle: .short, timeStyle: .medium)
+    }
     private var transferPanel: some View {
         let meter = model.transfer
         let phase = model.checking ? "Vollständigkeit überprüfen" : (model.cancelled ? "Abbruch läuft …" : (model.transferDryRun ? "Testlauf …" : meter.phase))
@@ -98,7 +102,16 @@ struct SettingsView: View {
                 Toggle(isOn: $model.draftLogin) { Label(L("Beim Anmelden starten"), systemImage: "power") }.toggleStyle(.switch)
                 Divider()
                 HStack { Label(L("Status"), systemImage: "waveform.path"); Spacer(); Circle().fill(model.statusColor).frame(width: 8, height: 8); Text(L(model.status)).font(.caption).lineLimit(2) }
-                Text(L(model.last)).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack { Text(L("Letzte Synchronisierung")); Spacer(); Text(dateText(model.displayForPair?.lastTransfer)) }
+                    HStack { Text(L("Letzte bestätigte Bestandsprüfung")); Spacer(); Text(dateText(model.displayForPair?.lastInventory)) }
+                    if model.fastModeActive {
+                        HStack { Text(L("Nächster Vollsync")); Spacer(); Text(model.fullSyncDue.map { $0 > Date() ? dateText($0) : L("Beim nächsten Lauf") } ?? L("Beim nächsten Lauf")) }
+                        if let bytes = model.displayForPair?.deferredBytes {
+                            HStack { Text(L("Zurückgestelltes Volumen (ca.)")); Spacer(); Text(volumeText(bytes)).foregroundStyle(Color.orange) }
+                        }
+                    }
+                }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 HStack { Label(L("Nächste Intervallprüfung"), systemImage: "timer"); Spacer(); Text(L(model.countdown)).monospacedDigit() }.font(.caption)
                 if let a = model.auditResult {
                     Divider()
@@ -281,9 +294,12 @@ struct HistoryView: View {
             if model.history.isEmpty { Text(L("Noch keine abgeschlossenen Läufe.")).foregroundStyle(.secondary); Spacer() }
             else { List(model.history) { e in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack { Image(systemName: e.result == "Erfolgreich" ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(e.result == "Erfolgreich" ? Color.green : Color.red); Text(L(e.result)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
+                    HStack { Image(systemName: e.symbol).foregroundStyle(e.severity == "success" ? Color.green : (e.severity == "warning" ? Color.orange : (e.severity == "neutral" ? Color.gray : Color.red))); Text(L(e.presentation)).fontWeight(.semibold); Spacer(); Text(e.date, style: .date); Text(e.date, style: .time) }.font(.subheadline)
                     Text(e.source + " → " + e.target).font(.caption).lineLimit(2)
                     Text("\(e.dry ? L("Testlauf") : L("Spiegelung")) · \(e.checksum ? L("Prüfsumme") : L("Zeit/Größe")) · \(Int(e.duration)) s").font(.caption2).foregroundStyle(.secondary)
+                    if let bytes = e.deferredBytes {
+                        Text(L("Zurückgestelltes Volumen (ca.)") + ": " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) + (e.deferredEntries.map { " · \($0) " + L("Metadateneinträge") } ?? "")).font(.caption2).foregroundStyle(Color.orange)
+                    }
                     if let name = e.logName, let url = model.logFiles.first(where: { $0.lastPathComponent == name }) {
                         Button(L("Protokoll anzeigen")) { openEntry(url) }.font(.caption)
                     } else { Text(L("Kein verknüpftes Protokoll verfügbar")).font(.caption2).foregroundStyle(.secondary) }

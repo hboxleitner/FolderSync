@@ -126,3 +126,24 @@ check(unknownPlanRejected, "unknown diagnostics force regular transfer")
 var deferredAudit = FileAudit(controlChanges: 0)
 deferredAudit.metadataDeferred = true
 check(deferredAudit.inventoryMatches && !deferredAudit.matches, "deferred metadata never produces full success even if control is clean")
+
+// History compatibility and separation of write and read-only timestamps.
+do {
+    let legacy = """
+    {"id":"D0C27F91-79B4-413B-974B-CFDD77860800","date":0,"duration":26,"source":"a","target":"b","result":"Metadatenabweichungen","dry":false,"checksum":false}
+    """
+    let old = try JSONDecoder().decode(HistoryEntry.self, from: Data(legacy.utf8))
+    precondition(old.severity == "warning" && old.deferredBytes == nil)
+    let fast = HistoryEntry(date: Date(), duration: 26, source: "a", target: "b", result: "Metadaten-Schnelllauf", dry: false, checksum: false, deferredBytes: 131732288, deferredEntries: 792)
+    precondition(fast.severity == "warning" && fast.symbol == "bolt.circle.fill")
+    let decoded = try JSONDecoder().decode(HistoryEntry.self, from: JSONEncoder().encode(fast))
+    precondition(decoded.deferredBytes == 131732288 && decoded.deferredEntries == 792)
+    var display = RunDisplay(endpointKey: Data([1]))
+    let first = Date(timeIntervalSince1970: 100), second = Date(timeIntervalSince1970: 200)
+    display.record(at: first, transfer: true, inventory: true, deferredBytes: nil, deferredEntries: nil)
+    display.record(at: second, transfer: false, inventory: true, deferredBytes: 131732288, deferredEntries: 792)
+    precondition(display.lastTransfer == first && display.lastInventory == second)
+    let restored = try JSONDecoder().decode(RunDisplay.self, from: JSONEncoder().encode(display))
+    precondition(restored.lastTransfer == first && restored.deferredBytes == 131732288)
+    print("PASS: legacy history, warning icons, read-only timestamps and persisted deferred payload")
+} catch { fatalError("History regression: \(error)") }
