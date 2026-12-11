@@ -1,6 +1,6 @@
 # FolderSync
 
-**NAS Metadata Refinement Edition · macOS · 4.2.4 (local package)**
+**Toolchain Compatibility Edition · macOS · 4.2.7 (local package)**
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
@@ -56,8 +56,12 @@ Optional read-only analysis of visible AppleDouble files on both saved endpoints
 
 Narrow custom-icon sidecar advisory and high-contrast hover help. Copy/delete behavior unchanged. Native macOS build and GUI test pending.
 
+## 4.2.7 compatibility and menu bar
+
+Corrected interval countdown, hide-to-menu-bar button and SwiftUI compiler selection. Installation, countdown and button confirmed by the user on macOS. Current 4.2.7 screenshot pending.
+
 ## Repository status
 
-Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.4 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
+Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.7 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
