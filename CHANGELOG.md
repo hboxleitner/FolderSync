@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.3 — Metadata Intelligence Edition (source import pending)
+- On-demand read-only metadata analysis of saved source and destination, with filesystem/protocol detection and specific advice.
+- Visible AppleDouble counts and logical sizes, exact-name matches, possible orphans and uncertain matches; bounded header inspection for resource fork, Finder and other nonempty entries.
+- Bilingual separate analysis sheet, utility-priority background execution, cooperative cancellation and bounded diagnostic lists. No cleanup or transfer-policy changes.
+- Existing inventory regression tests and new metadata fixtures passed on Linux; Swift syntax and archive integrity checked. Native macOS build pending.
+- Header inspection is not payload verification; results are non-atomic snapshots, not proof of safe deletion or metadata equality. NAS protocol detection does not identify server disk format.
+
 ## 4.2.2 — Usability Edition (source import pending)
 - German/English native hover help for options, controls and status fields.
 - Confirmed NAS advisory-only counts moved out of the primary status panel; metadata pending remains explicit and full logs remain available.
