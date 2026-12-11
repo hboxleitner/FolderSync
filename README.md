@@ -6,9 +6,9 @@ Native, lightweight and efficient one-way folder synchronization for macOS.
 
 ## GUI preview / GUI-Vorschau
 
-![FolderSync 4.1.6 – illustrative interface preview](docs/gui-preview.svg)
+![FolderSync 4.2.0 – illustrative interface preview](docs/gui-preview-4.2.0.svg)
 
-*Designvorschau auf Basis der Oberfläche von 4.1.6. Fiktive Pfade und Messwerte, kein echter macOS-Screenshot. / Illustrative mockup, not a captured screenshot.*
+*Designvorschau auf Basis der getesteten Oberfläche von 4.2.0. Fiktive Pfade und Messwerte, kein echter macOS-Screenshot. / Illustrative mockup, not a captured screenshot.*
 
 ## Features / Funktionen
 
@@ -22,18 +22,18 @@ Native, lightweight and efficient one-way folder synchronization for macOS.
 
 ## 4.1.7 verification
 
-The new local package uses paired directory enumeration, consistent source/destination counts, separate metadata statistics and an optional read-only rsync post-check. The existing GUI preview below/above depicts 4.1.6; the new version has additional verification details. Linux audit regression tests passed; macOS compilation and real NAS testing remain pending.
+The new local package uses paired directory enumeration, consistent source/destination counts, separate metadata statistics and an optional read-only rsync post-check. Linux audit regression tests passed; user-reported macOS/QNAP inventory testing also passed.
 
 ## 4.1.9 metadata fast pass
 
-Optional read-only deferral of existing AppleDouble-only transfers after a full run, requiring NAS compatibility and rsync verification, with checksum disabled. The status remains a warning; metadata may remain stale until a full run. No new exclusions. First run after restart and the next run after 24 hours require a full transfer. Native macOS/QNAP testing is pending.
+Optional read-only deferral of existing AppleDouble-only transfers after a full run, requiring NAS compatibility and rsync verification, with checksum disabled. The status remains a warning; metadata may remain stale until a full run. No new exclusions. First run after restart and the next run after 24 hours require a full transfer. A user-reported QNAP test confirmed deferral of 792 AppleDouble entries; metadata equality and checksum verification remain unconfirmed.
 
 ## 4.2.0 status and history
 
-Separate synchronization and inventory timestamps, warning-aware history icons, next full-sync eligibility and estimated deferred payload. Existing transfer behavior is unchanged. Linux regression tests passed; native macOS testing pending.
+Separate synchronization and inventory timestamps, warning-aware history icons, next full-sync eligibility and estimated deferred payload. Existing transfer behavior is unchanged. Linux regression tests passed; a user-reported macOS/QNAP fast pass confirmed the new status fields.
 
 ## Repository status
 
-Private development repository. The 4.1.6 GUI preview and updated documentation are present. Full source snapshots and original binary icons through 4.2.0 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
+Private development repository. The 4.2.0 GUI preview and updated documentation are present; the earlier 4.1.6 preview is retained. Full source snapshots and original binary icons through 4.2.0 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
