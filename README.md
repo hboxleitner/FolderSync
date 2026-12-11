@@ -1,6 +1,6 @@
 # FolderSync
 
-**Performance Edition · macOS · v4.1.6**
+**NAS Verification Edition · macOS · 4.1.7 (local package)**
 
 Native, lightweight and efficient one-way folder synchronization for macOS.
 
@@ -20,8 +20,12 @@ Native, lightweight and efficient one-way folder synchronization for macOS.
 
 **Important / Wichtig:** Destination-only files may be deleted. FolderSync is not a versioned backup. The source remains unchanged. Keep an independent backup.
 
+## 4.1.7 verification
+
+The new local package uses paired directory enumeration, consistent source/destination counts, separate metadata statistics and an optional read-only rsync post-check. The existing GUI preview below/above depicts 4.1.6; the new version has additional verification details. Linux audit regression tests passed; macOS compilation and real NAS testing remain pending.
+
 ## Repository status
 
-Private development repository. The GUI preview and documentation are present; the original 4.1.6 source archive and binary icons still need to be imported. No public release or notarized DMG has been published.
+Private development repository. The 4.1.6 GUI preview and updated documentation are present. Full source snapshots and original binary icons for 4.1.6 and 4.1.7 still need to be imported. The version number above identifies the local package, not a fully backed-up Git revision. No public release or notarized DMG has been published.
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
