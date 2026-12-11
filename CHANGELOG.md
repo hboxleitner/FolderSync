@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.2 — Usability Edition (source import pending)
+- German/English native hover help for options, controls and status fields.
+- Confirmed NAS advisory-only counts moved out of the primary status panel; metadata pending remains explicit and full logs remain available.
+- Conditional error overview for blocking differences and failed verification, with bounded diagnostic lists and full log access.
+- Existing transfer and verification decisions retained; rsync parser additionally collects bounded diagnostic lines without changing classification.
+- Swift syntax, Linux regression fixtures, shell syntax and archive integrity checked; native macOS build pending.
+
 ## 4.2.1 — Status Refinement Edition (source import pending)
 - Qualified, neutral inventory status for verified NAS advisory-only results; metadata remains explicitly pending, with details in logs.
 - Compact metadata notice and tooltip; neutral fast-pass history icon and menu bar information indicator.
