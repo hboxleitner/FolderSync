@@ -7,6 +7,8 @@ if ! xcode-select -p >/dev/null 2>&1; then
   xcode-select --install || true
   exit 1
 fi
+source ./Build-Toolchain.sh
+foldersync_select_toolchain
 DEST="$HOME/Applications/FolderSync.app"
 mkdir -p "$HOME/Applications"
 if [[ -e "$DEST" ]]; then
@@ -20,7 +22,7 @@ APP="$BUILD/FolderSync.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp AppIcon.icns "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/Info.plist"
-MACOSX_DEPLOYMENT_TARGET=13.0 xcrun swiftc -swift-version 5 -O -import-objc-header Sources/MountBridge.h Sources/*.swift -o "$APP/Contents/MacOS/FolderSync" -framework SwiftUI -framework AppKit -framework CoreServices -framework ServiceManagement
+MACOSX_DEPLOYMENT_TARGET=13.0 xcrun --sdk macosx swiftc -sdk "$FOLDERSYNC_SDK" -swift-version 5 -O -import-objc-header Sources/MountBridge.h Sources/*.swift -o "$APP/Contents/MacOS/FolderSync" -framework SwiftUI -framework AppKit -framework CoreServices -framework ServiceManagement
 codesign --force --sign - "$APP"
 codesign --verify "$APP"
 if pgrep -x FolderSync >/dev/null; then

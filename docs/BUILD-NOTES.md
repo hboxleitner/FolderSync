@@ -1,4 +1,4 @@
-# FolderSync 4.2.6 — macOS
+# FolderSync 4.2.7 — macOS
 Native one-way folder mirroring (macOS 13+, Apple Silicon and Intel). Existing bundle ID and settings are retained. The source is not modified; destination-only entries may be deleted. **Not a versioned backup.**
 
 ## Installation / Installation
@@ -108,3 +108,7 @@ The optional Metadata Analysis sheet reads the saved source and destination on d
 - Bilingual bottom button hides only the settings window using AppKit `orderOut`. It remains enabled during synchronization. The menu bar Settings action reopens the existing window, preserving unsaved drafts.
 - The window-only display refresh timer stops while hidden and resumes on reopening; synchronization, monitoring, and periodic scheduling are unchanged. Existing close/minimize behavior and other windows are unchanged.
 - High-contrast hover help explains the action. Native macOS GUI testing remains required.
+
+## 4.2.7 — Toolchain Compatibility Edition
+
+Installer und DMG-Build prüfen SwiftUI @State vorab und versuchen bei Fehlern ein lokal installiertes vollständiges Xcode (nur für den jeweiligen Prozess). Keine globale Änderung von xcode-select. Ohne funktionierenden Compiler wird vor dem Austausch der vorhandenen App abgebrochen. Native macOS-Prüfung ausstehend.

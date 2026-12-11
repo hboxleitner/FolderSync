@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.2.7 — Toolchain Compatibility Edition
+- SwiftUI compiler probe and Xcode selection for installer and DMG builder.
+- User confirmed successful installation, corrected countdown and menu bar button on macOS.
+
 ## 4.2.6 — Menu Bar Edition
 - Hide settings window without stopping synchronization; preserve unsaved settings.
 
