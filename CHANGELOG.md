@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.0 — NAS Status Edition (source import pending)
+- Distinct history icons for success, warnings, deferred metadata, cancellation and errors; backward-compatible history decoding.
+- Separate persisted timestamps for completed regular synchronization and confirmed inventory, scoped to the endpoint pair.
+- Next full-sync eligibility deadline shown when fast mode is active; execution occurs on the next run after the deadline or restart.
+- Estimated deferred payload shown separately from measured network traffic.
+- Transfer, deletion and verification behavior unchanged. Swift parser, Linux audit/history fixtures and ZIP integrity checks passed; native macOS build pending.
+
 ## 4.1.9 — NAS Efficiency Edition (source import pending)
 - Optional metadata fast pass, disabled by default, requiring NAS compatibility, read-only verification and checksum disabled.
 - After a verified full transfer in the current app session, defer a subsequent transfer only if the read-only plan reports exclusively existing AppleDouble size/time changes with matching transfer counts. A fresh inventory and rsync control still run; status remains a warning.
