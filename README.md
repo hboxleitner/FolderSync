@@ -10,7 +10,7 @@ Destination-only files may be deleted. Keep a separate versioned backup.
 
 ## Download für macOS / Download for macOS
 
-[**⬇ FolderSync – DMG-Download**](https://github.com/hboxleitner/FolderSync/releases/latest) · Apple Silicon & Intel · macOS 13+. Private repository; login required. Ad-hoc signed, not notarized.
+[**⬇ FolderSync – DMG-Download**](https://github.com/hboxleitner/FolderSync/releases/latest) · Apple Silicon & Intel · macOS 13+. Ad-hoc signed, not notarized.
 
 ## GUI / Oberfläche
 
