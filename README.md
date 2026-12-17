@@ -1,5 +1,7 @@
 # FolderSync
 
+[Alle Apps / All apps](https://hboxleitner.github.io/)
+
 **macOS · v4.2.7**
 
 [Original build notes](docs/BUILD-NOTES.md) · [Changelog](CHANGELOG.md)
